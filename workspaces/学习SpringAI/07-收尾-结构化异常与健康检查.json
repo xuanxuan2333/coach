@@ -1,0 +1,170 @@
+{
+  "format_version": 2,
+  "id": "idea-springai-07-polish",
+  "title": "收尾：结构化输出、异常与健康检查",
+  "subtitle": "8 步 · 约 20 分钟 · 让项目像个能交付的应用",
+  "level": "进阶",
+  "minutes": 20,
+  "intro": "加 /api/plan 结构化输出、全局异常处理和健康检查，把「能跑」变成「能交付」。",
+  "pitch": "功能都有了，但还差一层「像个产品」：模型要能交固定结构的数据，参数错要返回 400 而不是堆栈，服务要有一个健康检查。这一门不加新 AI 能力，只把边角补齐。",
+  "goals": [
+    "会用 entity() 和 validateSchema 做结构化输出",
+    "会写全局异常处理",
+    "会加健康检查并用 curl 验证"
+  ],
+  "prereq": [
+    "已完成第 1~6 门课"
+  ],
+  "resources": [
+    {
+      "title": "参考实现：spring-ai-idea-lab"
+    },
+    {
+      "title": "Spring AI 结构化输出",
+      "url": "https://docs.spring.io/spring-ai/reference/api/structured-output.html"
+    }
+  ],
+  "tags": [
+    "结构化输出",
+    "异常",
+    "健康检查",
+    "收尾"
+  ],
+  "language": "zh",
+  "author": "ai-agent:spring-ai-idea",
+  "updated_at": "2026-11-26",
+  "app": {
+    "name": "IntelliJ IDEA + 终端",
+    "match": [
+      "intellij idea",
+      "idea",
+      "terminal"
+    ]
+  },
+  "steps": [
+    {
+      "title": "写 Plan 结构",
+      "say": "在 chat 包新建 Plan record，定义目标和四周计划。",
+      "stage": "第 1 幕 · 结构化输出",
+      "code": "package dev.dongshou.springai.chat;\n\nimport java.util.List;\n\npublic record Plan(String goal, String summary, List<Week> weeks) {\n    public record Week(int week, String focus, List<String> tasks, String outcome) {\n    }\n}\n",
+      "check": "Plan 有 goal / summary / weeks，Week 有 week / focus / tasks / outcome",
+      "find": [
+        "Plan",
+        "weeks",
+        "结构"
+      ],
+      "detail": "## 结构化输出先定形状\n\nJava record 就是 JSON 的契约。字段名一变，接口协议就变。\n\n`weeks` 用 List，模型返回几周就映射几项；后面再用业务校验限制 4 周。"
+    },
+    {
+      "title": "写 PlanController",
+      "say": "新建 PlanController，用 entity() 把 JSON 映射成 Plan。",
+      "stage": "第 1 幕 · 结构化输出",
+      "code": "package dev.dongshou.springai.chat;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.beans.factory.annotation.Qualifier;\nimport org.springframework.validation.annotation.Validated;\nimport org.springframework.web.bind.annotation.PostMapping;\nimport org.springframework.web.bind.annotation.RequestBody;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport jakarta.validation.Valid;\nimport jakarta.validation.constraints.NotBlank;\nimport jakarta.validation.constraints.Size;\n\n@RestController\n@RequestMapping(\"/api\")\n@Validated\npublic class PlanController {\n\n    private static final String PLAN_SYSTEM = \"\"\"\n            你是学习规划师。输出 4 周计划，只输出 JSON，不要解释。\n            结构：{\"goal\":\"目标\",\"summary\":\"策略\",\"weeks\":[{\"week\":1,\"focus\":\"主题\",\"tasks\":[\"任务\"],\"outcome\":\"验收\"}]}\n            \"\"\";\n\n    private final ChatClient baseChatClient;\n\n    public PlanController(@Qualifier(\"baseChatClient\") ChatClient baseChatClient) {\n        this.baseChatClient = baseChatClient;\n    }\n\n    @PostMapping(\"/plan\")\n    public Plan plan(@RequestBody @Valid PlanRequest request) {\n        return baseChatClient.prompt()\n                .system(PLAN_SYSTEM)\n                .user(\"我的目标：\" + request.goal())\n                .call()\n                .entity(Plan.class, spec -> spec.validateSchema());\n    }\n\n    public record PlanRequest(@NotBlank @Size(max = 500) String goal) {\n    }\n}\n",
+      "check": "看到 .entity(Plan.class, spec -> spec.validateSchema())",
+      "find": [
+        "PlanController",
+        "entity",
+        "validateSchema",
+        "控制器"
+      ],
+      "detail": "## validateSchema 做什么\n\n模型返回的 JSON 不符合 Schema 时，Spring AI 会把错误喂回模型并重试（默认 3 次）。\n\n比手写「解析失败再问一遍」稳，但也要设最大重试和业务校验。"
+    },
+    {
+      "title": "写全局异常处理",
+      "say": "在 web 包新建 GlobalExceptionHandler，处理参数错误和未知异常。",
+      "stage": "第 2 幕 · 补边角",
+      "code": "package dev.dongshou.springai.web;\n\nimport java.util.Map;\n\nimport org.springframework.http.HttpStatus;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.web.bind.MethodArgumentNotValidException;\nimport org.springframework.web.bind.annotation.ExceptionHandler;\nimport org.springframework.web.bind.annotation.RestControllerAdvice;\n\n@RestControllerAdvice\npublic class GlobalExceptionHandler {\n\n    @ExceptionHandler(MethodArgumentNotValidException.class)\n    public ResponseEntity<Map<String, String>> invalid(MethodArgumentNotValidException e) {\n        String message = e.getBindingResult().getFieldErrors().stream()\n                .findFirst()\n                .map(error -> error.getField() + \" \" + error.getDefaultMessage())\n                .orElse(\"参数不合法\");\n        return ResponseEntity.badRequest().body(Map.of(\"error\", message));\n    }\n\n    @ExceptionHandler(Exception.class)\n    public ResponseEntity<Map<String, String>> error(Exception e) {\n        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)\n                .body(Map.of(\"error\", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));\n    }\n}\n",
+      "check": "参数错误返回 400，未知异常返回 500",
+      "find": [
+        "GlobalExceptionHandler",
+        "400",
+        "异常"
+      ],
+      "detail": "## 不要让堆栈直接给用户\n\n`@RestControllerAdvice` 统一兜底；参数错误给 400，未知异常给 500 和一句人话。\n\n生产里还要记日志、带 traceId，不要把内部异常细节暴露出去。"
+    },
+    {
+      "title": "读代码：entity() 和异常处理在做什么",
+      "say": "打开 PlanController 看 entity 那一行，再看 GlobalExceptionHandler。",
+      "stage": "第 1 幕 · 结构化输出",
+      "copy": "open -a \"IntelliJ IDEA\" ~/Documents/AI/dongshou/spring-ai-idea/src/main/java/dev/dongshou/springai/chat/PlanController.java",
+      "check": "能说出 validateSchema 失败后发生什么，400 和 500 各是谁返回的",
+      "find": [
+        "entity",
+        "validateSchema",
+        "异常"
+      ],
+      "detail": "## 结构化输出\n\n```java\nreturn baseChatClient.prompt()\n        .system(PLAN_SYSTEM)\n        .user(\"我的目标：\" + goal)\n        .call()\n        .entity(Plan.class, spec -> spec.validateSchema());\n```\n\n`entity` 做三件事：生成 JSON Schema 说明、调模型、反序列化。`validateSchema` 在 JSON 不符合时把错误喂回模型重试。\n\n## 异常处理\n\n```java\n@ExceptionHandler(MethodArgumentNotValidException.class)\npublic ResponseEntity<Map<String, String>> invalid(...) {\n    return ResponseEntity.badRequest().body(Map.of(\"error\", message));\n}\n```\n\n- 参数错 → 400，调用方知道改请求；\n- 未知异常 → 500，服务端问题；\n- `@RestControllerAdvice` 统一兜底，不把堆栈直接给用户。\n\n## 为什么业务校验不能只靠 Schema\n\nSchema 管「形状」，管不了「四周计划不能有 8 周」。业务规则要在代码里再查一遍。"
+    },
+    {
+      "title": "重启项目",
+      "say": "停止再运行，让新接口和异常处理生效。",
+      "stage": "第 2 幕 · 补边角",
+      "check": "启动成功，没有映射冲突",
+      "find": [
+        "Run",
+        "Started",
+        "运行"
+      ],
+      "detail": "## 常见冲突\n\n两个 Controller 映射同一个路径会启动失败；`/api/plan` 只能有一个。\n\n本项目 ChatController 没有 plan，PlanController 单独负责。"
+    },
+    {
+      "title": "生成学习计划",
+      "say": "POST /api/plan，看返回是不是可渲染的 JSON。",
+      "stage": "第 2 幕 · 补边角",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/plan \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"goal\":\"两周入门 Spring AI\"}'",
+      "output": "{\"goal\":\"两周入门 Spring AI\",\"summary\":\"...\",\"weeks\":[{\"week\":1,\"focus\":\"...\",\"tasks\":[...],\"outcome\":\"...\"}]}",
+      "check": "weeks 是数组，每周有 focus / tasks / outcome",
+      "find": [
+        "Terminal",
+        "weeks",
+        "goal",
+        "计划"
+      ],
+      "detail": "## 卡片数据\n\n前端拿到 weeks 就能直接渲染卡片，不用解析散文。\n\n如果返回 500，先看模型原始输出是不是 JSON；再检查 max-tokens 是否太小。"
+    },
+    {
+      "title": "测错误参数",
+      "say": "发一个空 message，确认返回 400 而不是堆栈。",
+      "stage": "第 2 幕 · 补边角",
+      "code": "curl -i -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{}'",
+      "output": "HTTP/1.1 400\n{\"error\":\"message 不能为空\"}",
+      "check": "状态码 400，返回 JSON 错误信息",
+      "find": [
+        "Terminal",
+        "400",
+        "error",
+        "终端"
+      ],
+      "detail": "## 400 和 500 的区别\n\n400 = 调用方参数错；500 = 服务端错。\n\n把参数错误返回 500 会让监控误报，也会让调用方不知道该怎么改。"
+    },
+    {
+      "title": "健康检查",
+      "say": "访问 /api/health，确认服务还活着。",
+      "stage": "第 2 幕 · 补边角",
+      "code": "curl -s http://127.0.0.1:8080/api/health",
+      "output": "{\"status\":\"UP\"}",
+      "check": "返回 status=UP",
+      "find": [
+        "Terminal",
+        "health",
+        "UP",
+        "终端"
+      ],
+      "celebrate": "🎉 你的项目现在有对话、流式、记忆、工具、MCP、RAG、结构化输出和错误处理。",
+      "detail": "## 健康检查给谁看\n\n负载均衡、容器编排、监控系统会定时探它。\n\n生产里还要检查数据库/向量库/模型连通性，并区分 liveness 和 readiness。"
+    },
+    {
+      "title": "结课",
+      "say": "把整个项目跑一遍，按 README 记录你的版本。",
+      "stage": "第 3 幕 · 结课",
+      "check": "能说出每个接口对应哪一门课",
+      "find": [
+        "ChatController",
+        "RagController",
+        "接口"
+      ],
+      "celebrate": "🎉 从空项目到完整助教，你已经走完一遍。下一步可以换真 embedding、接 pgvector，或把这个项目改成你自己的业务知识库。",
+      "detail": "## 你现在的项目\n\n- `/api/chat` 对话；\n- `/api/chat/stream` 流式；\n- `SessionAdvisors` 记忆；\n- `StudyTools` 工具；\n- `/mcp` 外部工具；\n- `/api/ask` RAG；\n- `/api/plan` 结构化；\n- `/api/health` 健康检查。\n\n把它 git init、写 README、推上去，就是你的作品。"
+    }
+  ]
+}

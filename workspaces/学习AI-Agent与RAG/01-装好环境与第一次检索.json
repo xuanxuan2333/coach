@@ -1,0 +1,91 @@
+{
+  "format_version": 2,
+  "id": "rag-env-first-query",
+  "title": "RAG 入门：装环境到第一次检索",
+  "subtitle": "8 步 · 约 20 分钟 · 配套 ai-agent-rag",
+  "level": "入门",
+  "minutes": 20,
+  "intro": "把 ai-agent-rag 跑起来：建虚拟环境、装向量模型、导入 14 篇语料、切片、建索引，然后问出第一个带引用的问题。",
+  "goals": [
+    "知道 RAG 的索引 / 检索 / 生成三段分别在哪",
+    "能独立重建索引",
+    "能看懂检索结果和引用编号"
+  ],
+  "prereq": [
+    "macOS，能打开终端",
+    "DeepSeek API key（环境变量或 coach/config.json）",
+    "ai-agent-rag 与 coach 同级，位于 ~/Documents/AI/dongshou/"
+  ],
+  "resources": [
+    {"title": "教程总览", "url": "https://github.com/"},
+    {"title": "ai-agent-rag/README.md", "url": ""}
+  ],
+  "tags": ["RAG", "环境", "切片", "向量"],
+  "language": "zh",
+  "author": "ai-agent:rag",
+  "updated_at": "2026-11-24",
+  "app": {"name": "终端", "match": ["terminal", "iterm", "warp"]},
+  "steps": [
+    {
+      "title": "打开终端，进入项目",
+      "say": "按 ⌘空格 搜「终端」打开。先进入与 coach 同级的 ai-agent-rag 目录。后面所有命令都在这个目录里执行。",
+      "copy": "cd ~/Documents/AI/dongshou/ai-agent-rag && pwd",
+      "output": "/Users/you/Documents/AI/dongshou/ai-agent-rag",
+      "tip": "路径不对就先 ls ~/Documents/AI/dongshou 看一眼。",
+      "check": "打印出的路径以 ai-agent-rag 结尾"
+    },
+    {
+      "title": "体检：缺什么会直接告诉你",
+      "say": "先跑环境体检。它会检查 Python、numpy、fastembed、语料、API key、端口，不会下载模型。",
+      "copy": ".venv/bin/python scripts/00_doctor.py",
+      "output": "✅ Python 3.12.4\n✅ fastembed 0.9.1\n✅ 语料：14 篇 Markdown\n✅ DeepSeek key：已找到\n结论：可以开始。",
+      "check": "最后一行是「结论：可以开始。」"
+    },
+    {
+      "title": "如果还没有虚拟环境",
+      "say": "项目已经在 .venv 里装好了。换一台机器时，用这三行从零重建；装依赖走清华镜像会快很多。",
+      "code": "python3 -m venv .venv\n.venv/bin/pip install -i https://pypi.tuna.tsinghua.edu.cn/simple fastembed numpy",
+      "output": "Successfully installed fastembed-0.9.1 numpy-2.5.5 onnxruntime-1.32.0",
+      "warn": "fastembed 会带上 onnxruntime，首次安装约 100~200MB。",
+      "check": ".venv/bin/python -c \"import fastembed\" 不报错"
+    },
+    {
+      "title": "看语料：知识库里有什么",
+      "say": "14 篇 Markdown 覆盖 RAG 基础、切片、向量、检索、生成、评估、GraphRAG、Agent、陪练手册。先翻两篇，知道后面能问什么。",
+      "copy": "ls data/docs | head -20",
+      "output": "01-rag-基础.md\n02-数据与切片.md\n03-向量与索引.md\n...",
+      "check": "能看到 14 个 .md 文件"
+    },
+    {
+      "title": "导入数据并切片",
+      "say": "按标题和段落切，单块最多 420 字，相邻块重叠 80 字。跑完会打印块数、平均长度和两个样例。",
+      "copy": ".venv/bin/python scripts/01_ingest.py --show 2",
+      "output": "文档 14 篇 → 切片 97 块\n平均 182.4 字，最长 420 字\n参数：max_chars=420, overlap=80",
+      "tip": "想对比切片效果，把 --max-chars 改成 200 再跑一次，看块数怎么变。",
+      "check": "打印出「切片 97 块」"
+    },
+    {
+      "title": "向量化：建索引",
+      "say": "用 bge-small-zh-v1.5 把每块编码成 512 维向量，保存成 vectors.npy。首次运行会下载约 90MB 模型。",
+      "copy": "HF_ENDPOINT=https://hf-mirror.com .venv/bin/python scripts/02_build_index.py",
+      "output": "完成：97 块 × 512 维，耗时 6.3s，约 0.20 MB",
+      "tip": "国内网络加 HF_ENDPOINT 走镜像；下载失败可以先不跑，不影响看代码。",
+      "check": "index/ 下出现 vectors.npy 和 meta.json"
+    },
+    {
+      "title": "第一次查询",
+      "say": "问一个语料里明确写了的问题。重点看三样：答案、[n] 引用、来源列表。",
+      "copy": ".venv/bin/python scripts/03_ask.py \"RAG 的三个核心阶段是什么？\" --show-chunks",
+      "output": "索引（Indexing）、检索（Retrieval）、生成（Generation）\n[1] RAG 基础 › 三个核心阶段 (d01#002)",
+      "check": "答案里出现「索引 / 检索 / 生成」，并且来源能对上"
+    },
+    {
+      "title": "对比纯向量和混合检索",
+      "say": "同一道题分别用 dense 和 hybrid 查，观察来源排序的差异。hybrid 多了一路 BM25 关键词检索。",
+      "code": ".venv/bin/python scripts/03_ask.py \"BM25 对哪类查询更强？\" --mode dense --no-llm\n.venv/bin/python scripts/03_ask.py \"BM25 对哪类查询更强？\" --mode hybrid --no-llm",
+      "output": "dense  : 前 5 没有「稀疏检索（Sparse / BM25）」\nhybrid : BM25 进入候选，但 RRF 后仍可能被挤到第 6 名以后",
+      "tip": "这就是为什么后面要加 rerank：候选里有正确答案，但排序不够靠前。",
+      "check": "两次输出的来源列表不一样"
+    }
+  ]
+}

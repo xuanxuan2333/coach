@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coach.local/schema/course.schema.json",
+  "title": "陪练课程文件",
+  "description": "workspaces/<模块>/<课程>.json 的格式。一个文件 = 一门课。未知字段会被忽略（向前兼容），但建议按下面的字段写。",
+  "type": "object",
+  "required": [
+    "title",
+    "steps"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "format_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2,
+      "default": 2,
+      "description": "格式版本。新文件写 2；不写按 1 处理。"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "description": "稳定标识，小写英文。同一模块内唯一；同一模块里用 id 而不是文件名做重复判断。"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "课程名，如「Blender：第一个立方体」"
+    },
+    "subtitle": {
+      "type": "string",
+      "description": "副标题，如「6 步 · 约 8 分钟」"
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "入门",
+        "进阶",
+        "高级",
+        ""
+      ],
+      "description": "难度"
+    },
+    "minutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600,
+      "description": "预计时长（分钟）"
+    },
+    "intro": {
+      "type": "string",
+      "description": "一两句话：学完能做什么"
+    },
+    "pitch": {
+      "type": "string",
+      "description": "开场悬念（2~4 句）：这门课要做什么东西、做完长什么样、为什么值得做。第一步会显示在浮窗顶部"
+    },
+    "goals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "学习目标，界面上显示为「学完你会」"
+    },
+    "prereq": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "开始前要准备的东西（装好软件、有账号、有素材）"
+    },
+    "resources": {
+      "type": "array",
+      "description": "参考资料，字符串或 {title, url}",
+      "items": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https?://"
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "title"
+                ]
+              },
+              {
+                "required": [
+                  "url"
+                ]
+              }
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "检索用的标签"
+    },
+    "language": {
+      "type": "string",
+      "description": "课程文案语言，如 zh / en"
+    },
+    "author": {
+      "type": "string",
+      "description": "谁生成的，如 ai-agent:blender"
+    },
+    "updated_at": {
+      "type": "string",
+      "description": "最后更新日期，如 2026-11-23"
+    },
+    "app": {
+      "type": "object",
+      "description": "这节课练的软件（目前只作标注，预留给「跟随前台 App」）",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "match": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "description": "步骤列表，按顺序执行。每一步只做一件事。",
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "say"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "这一步的短标题"
+          },
+          "say": {
+            "type": "string",
+            "minLength": 1,
+            "description": "怎么做。支持 **加粗** 和 `代码`；text 是它的旧别名"
+          },
+          "text": {
+            "type": "string",
+            "description": "say 的旧别名，二选一"
+          },
+          "tip": {
+            "type": "string",
+            "description": "小提示：快捷键、坑"
+          },
+          "warn": {
+            "type": "string",
+            "description": "风险提示：会删东西 / 会花钱 / 不可撤销"
+          },
+          "check": {
+            "type": "string",
+            "description": "完成判据：做完应该看到什么"
+          },
+          "find": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "OCR 文字锚点，屏幕上真实可见的字，中英各写一份，按优先级排"
+          },
+          "point": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "点击位置 [x, y]，0~1 归一化，左上角为原点。图标按钮没有文字时用；在 App 里点「◎」拖框会自动写回这里"
+          },
+          "stage": {
+            "type": "string",
+            "description": "进度感，如「第 2 幕 · 搭骨架」，显示在步数后面"
+          },
+          "detail": {
+            "type": "string",
+            "description": "长文详解，点「详解 ▸」弹窗看。支持 ## 小标题、- 列表、**加粗**、`代码`"
+          },
+          "celebrate": {
+            "type": "string",
+            "description": "里程碑鼓励，显示成 🎉 横幅"
+          },
+          "copy": {
+            "type": "string",
+            "description": "一行命令，带复制按钮"
+          },
+          "code": {
+            "type": "string",
+            "description": "多行代码 / 提示词，带复制按钮"
+          },
+          "output": {
+            "type": "string",
+            "description": "执行命令后应该看到的输出；显示在「应该看到」区域，不参与复制"
+          },
+          "media": {
+            "type": "array",
+            "description": "步骤配图 / 动图，浮窗展开时显示；点击可在系统预览里看大图。路径相对于课程文件所在目录",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "src"
+                  ],
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "image",
+                        "gif"
+                      ]
+                    },
+                    "src": {
+                      "type": "string"
+                    },
+                    "caption": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              ]
+            }
+          },
+          "image": {
+            "type": "string",
+            "description": "一张图的简写，等价于 media 里放一项"
+          },
+          "gif": {
+            "type": "string",
+            "description": "动图的简写"
+          },
+          "scaffold": {
+            "type": "string",
+            "description": "现成代码：相对课程文件的目录或 .sh/.command 脚本。用于跳过重复劳动（样板代码、资源、配置）；浮窗会显示「打开 / 复制命令 / 运行脚本」，核心操作仍由用户完成。"
+          },
+          "diff": {
+            "type": "boolean",
+            "description": "把 code 当 diff 渲染：以 + 开头的行是新增（绿色高亮），- 开头是删除（红色），其余为上下文；「复制」只复制 + 行（去掉 + 号）。"
+          }
+        }
+      }
+    }
+  }
+}

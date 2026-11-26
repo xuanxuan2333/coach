@@ -1,0 +1,7 @@
+{
+  "name": "学习 AI Agent 与 RAG",
+  "emoji": "🧠",
+  "desc": "从装环境到 GraphRAG / Agentic RAG，配套 ai-agent-rag 项目",
+  "order": 1,
+  "category": "AI 与大模型"
+}

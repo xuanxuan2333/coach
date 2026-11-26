@@ -1,0 +1,7 @@
+{
+  "name": "学习 Spring AI（IDEA 版）",
+  "emoji": "🌱",
+  "desc": "在 IntelliJ IDEA 从空项目开始：对话 → 流式 → 记忆 → 工具 → MCP → RAG",
+  "order": 2,
+  "category": "AI 与大模型"
+}

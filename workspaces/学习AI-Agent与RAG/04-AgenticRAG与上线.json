@@ -1,0 +1,62 @@
+{
+  "format_version": 2,
+  "id": "rag-agentic-production",
+  "title": "Agentic RAG 与上线清单",
+  "subtitle": "5 步 · 约 15 分钟 · 工具调用与边界",
+  "level": "高级",
+  "minutes": 15,
+  "intro": "把检索、图谱、读文档、计算封装成工具，让模型自己决定查什么；最后用上线清单检查：评估、可观测性、安全和成本。",
+  "goals": [
+    "能读懂 Agent 的 trace 和工具调用",
+    "知道最大步数、工具白名单、拒答为什么必要",
+    "能按清单判断一个 RAG 能不能上线"
+  ],
+  "prereq": [
+    "已完成评估与 GraphRAG 课",
+    "图谱已建好（Agent 会调用 graph_local / graph_global）"
+  ],
+  "tags": ["Agent", "Agentic RAG", "上线"],
+  "language": "zh",
+  "author": "ai-agent:rag",
+  "updated_at": "2026-11-24",
+  "app": {"name": "终端", "match": ["terminal", "iterm", "warp"]},
+  "steps": [
+    {
+      "title": "让 Agent 自己查",
+      "say": "问一个需要多跳的问题。它会自己决定调用 search_docs、graph_local 还是 read_doc，最多 6 步。",
+      "copy": ".venv/bin/python scripts/08_agent_ask.py \"GraphRAG 和 Agentic RAG 怎么组合？\" --verbose",
+      "output": "工具调用：\n  1. search_docs(...)\n  2. graph_local(...)\n  3. read_doc(...)",
+      "check": "至少调用两种不同工具，最终答案带 [n] 引用"
+    },
+    {
+      "title": "读 trace：看它有没有走弯路",
+      "say": "每一步都记录工具名、参数、耗时、结果摘要。重点看：有没有重复同一查询、有没有该查图谱却只搜向量、读了几篇文档。",
+      "copy": ".venv/bin/python scripts/08_agent_ask.py \"RAG 上线前要做哪些评估？\" --json | head -40",
+      "output": "\"trace\": [{\"step\":1,\"tool\":\"search_docs\",\"args\":{...}}]",
+      "tip": "trace 是调 Agent 的唯一抓手；没有 trace 的 Agent 等于黑盒。",
+      "check": "能说出这题一共调了几次工具、分别是什么"
+    },
+    {
+      "title": "测一个没有答案的问题",
+      "say": "语料里没有语音输入、也没有 Qdrant 端口。正确行为是明确拒答，而不是硬编。",
+      "code": ".venv/bin/python scripts/03_ask.py \"这套系统支持多少种语言的语音输入？\"\n.venv/bin/python scripts/08_agent_ask.py \"Qdrant 的默认 HTTP 端口是多少？\"",
+      "output": "资料里没有找到与这个问题相关的内容。\n（Agent）资料里没有提到 Qdrant 的默认端口。",
+      "check": "两个回答都没有编造具体数字"
+    },
+    {
+      "title": "过一遍上线清单",
+      "say": "打开 docs/14-上线清单.md，逐项检查数据、检索、生成、评估、可观测性、安全、成本。任何一项空着，都别急着上线。",
+      "copy": "open docs/14-上线清单.md",
+      "output": "数据 / 检索 / 生成 / 评估 / 可观测性 / 安全 / 成本 七组检查项",
+      "check": "能指出自己项目里最弱的两个环节"
+    },
+    {
+      "title": "下一步往哪走",
+      "say": "把 demo 变成产品还有四件事：增量索引、权限过滤、缓存与预算、线上评估集。再往后才是多模态、GraphRAG + Agent 的路由。",
+      "code": "# 看教程的进阶章节\nopen docs/09-上线与进阶.md\nopen docs/07-GraphRAG.md\nopen docs/08-AgenticRAG.md",
+      "output": "增量更新、权限、缓存、评估集、多模态、路由",
+      "tip": "每加一层复杂度，都要用同一套评估证明它值得；不要为了 Agent 而 Agent。",
+      "check": "写下你下一步要补的一个能力，以及怎么量它"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+# 个人数据，不随仓库发布
+.progress.json
+.cache/
+config.json
+
+# 编译产物（首次运行会自动用 clang 重新编译）
+bin/
+
+# Python
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# 外部课程仓库的本机软链（各自独立发布，克隆后不会存在）
+workspaces/学习Unity2D
+workspaces/学习Unity3D
+workspaces/AI辅助Unity
+workspaces/学习Blender
+workspaces/学习LangChain

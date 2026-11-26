@@ -1,0 +1,148 @@
+{
+  "format_version": 2,
+  "id": "idea-springai-04-tools",
+  "title": "工具调用：让它会查、会算",
+  "subtitle": "7 步 · 约 15 分钟 · @Tool + ToolCallingAdvisor",
+  "level": "入门",
+  "minutes": 15,
+  "intro": "写一个 StudyTools 类，把课程进度、计算器、当前时间注册给模型，让它自己决定什么时候调用。",
+  "pitch": "助教现在只会聊天。这一门给它一双手：查课程进度、算数学表达式、看当前时间。你问一句「算 (12+8)*3 再看进度」，它会自己决定调两个工具，再把结果组织成回答。",
+  "goals": [
+    "会定义 @Tool 和 @ToolParam",
+    "理解模型申请、应用执行、结果回传的循环",
+    "能处理工具失败"
+  ],
+  "prereq": [
+    "已完成第 1~3 门课，记忆功能正常"
+  ],
+  "resources": [
+    {
+      "title": "参考实现：spring-ai-idea-lab"
+    },
+    {
+      "title": "Spring AI 工具调用文档",
+      "url": "https://docs.spring.io/spring-ai/reference/api/tools.html"
+    }
+  ],
+  "tags": [
+    "Tool",
+    "工具调用",
+    "IDEA"
+  ],
+  "language": "zh",
+  "author": "ai-agent:spring-ai-idea",
+  "updated_at": "2026-11-26",
+  "app": {
+    "name": "IntelliJ IDEA + 终端",
+    "match": [
+      "intellij idea",
+      "idea",
+      "terminal"
+    ]
+  },
+  "steps": [
+    {
+      "title": "创建 StudyTools",
+      "say": "在 tools 包新建 StudyTools，放三个带 @Tool 的方法。",
+      "stage": "第 1 幕 · 给它一双手",
+      "code": "package dev.dongshou.springai.tools;\n\nimport java.time.LocalDateTime;\nimport java.time.format.DateTimeFormatter;\n\nimport org.springframework.ai.tool.annotation.Tool;\nimport org.springframework.ai.tool.annotation.ToolParam;\nimport org.springframework.stereotype.Component;\n\n@Component\npublic class StudyTools {\n\n    @Tool(description = \"查询课程进度，用户问学到哪了时使用\")\n    public String courseProgress(@ToolParam(description = \"课程名，例如 Spring AI\") String course) {\n        return \"Spring AI：已完成 5 关，下一关是「工具调用」。\";\n    }\n\n    @Tool(description = \"计算数学表达式，支持加减乘除和括号\")\n    public String calculate(@ToolParam(description = \"例如 (12+8)*3\") String expression) {\n        try {\n            return expression + \" = \" + new Parser(expression).parse();\n        } catch (RuntimeException e) {\n            return \"计算失败：\" + e.getMessage();\n        }\n    }\n\n    @Tool(description = \"获取当前日期和时间\")\n    public String now() {\n        return LocalDateTime.now().format(DateTimeFormatter.ofPattern(\"yyyy-MM-dd HH:mm:ss\"));\n    }\n\n    private static final class Parser {\n        private final String input;\n        private int pos;\n\n        private Parser(String input) {\n            this.input = input.replaceAll(\"\\\\s+\", \"\");\n        }\n\n        private double parse() {\n            double value = expr();\n            if (pos != input.length()) {\n                throw new IllegalArgumentException(\"多余字符：\" + input.charAt(pos));\n            }\n            return value;\n        }\n\n        private double expr() {\n            double value = term();\n            while (pos < input.length() && (input.charAt(pos) == '+' || input.charAt(pos) == '-')) {\n                char op = input.charAt(pos++);\n                value = op == '+' ? value + term() : value - term();\n            }\n            return value;\n        }\n\n        private double term() {\n            double value = factor();\n            while (pos < input.length() && (input.charAt(pos) == '*' || input.charAt(pos) == '/')) {\n                char op = input.charAt(pos++);\n                value = op == '*' ? value * factor() : value / factor();\n            }\n            return value;\n        }\n\n        private double factor() {\n            if (pos < input.length() && input.charAt(pos) == '(') {\n                pos++;\n                double value = expr();\n                pos++;\n                return value;\n            }\n            int start = pos;\n            while (pos < input.length() && (Character.isDigit(input.charAt(pos)) || input.charAt(pos) == '.')) {\n                pos++;\n            }\n            if (start == pos) {\n                throw new IllegalArgumentException(\"期望数字\");\n            }\n            return Double.parseDouble(input.substring(start, pos));\n        }\n    }\n}\n",
+      "check": "类上有 @Component，方法上有 @Tool，参数上有 @ToolParam",
+      "find": [
+        "StudyTools",
+        "@Tool",
+        "工具"
+      ],
+      "detail": "## description 决定调用\n\n模型靠 `description` 选工具，不靠方法名。写「什么时候用」，不要只写「做什么」。\n\n参数越简单越好：能用 String 就别用复杂对象，能用枚举就别让模型猜。"
+    },
+    {
+      "title": "把工具挂到 assistant",
+      "say": "给 assistantChatClient 加 StudyTools 参数和 defaultTools。",
+      "stage": "第 1 幕 · 给它一双手",
+      "code": "@Bean\npublic ChatClient assistantChatClient(@Qualifier(\"baseChatClient\") ChatClient base,\n                                      SessionService sessionService,\n                                      StudyTools studyTools) {\n    return base.mutate()\n            .defaultAdvisors(SessionAdvisors.builder(sessionService).build())\n            .defaultTools(studyTools)\n            .build();\n}",
+      "check": "assistantChatClient 方法里有 .defaultTools(studyTools)",
+      "find": [
+        "AiConfig",
+        "defaultTools",
+        "工具"
+      ],
+      "detail": "## 为什么挂在 assistant 上\n\n`assistantChatClient` 是聊天用的主客户端；工具只影响聊天，不影响结构化输出/RAG 的 base 客户端。\n\n2.x 会自动注册 ToolCallingAdvisor 驱动循环，不用手写 while。"
+    },
+    {
+      "title": "读代码：模型怎么申请工具",
+      "say": "打开 StudyTools，先看 @Tool 的说明，再看 AiConfig 的 defaultTools。",
+      "stage": "第 1 幕 · 给它一双手",
+      "copy": "open -a \"IntelliJ IDEA\" ~/Documents/AI/dongshou/spring-ai-idea/src/main/java/dev/dongshou/springai/tools/StudyTools.java",
+      "check": "能说出 description、参数 Schema、返回值各去哪了",
+      "find": [
+        "@Tool",
+        "calculate",
+        "工具"
+      ],
+      "detail": "## 一个工具的三部分\n\n```java\n@Tool(description = \"计算数学表达式，支持加减乘除和括号\")\npublic String calculate(\n        @ToolParam(description = \"例如 (12+8)*3\") String expression) {\n    return expression + \" = \" + new Parser(expression).parse();\n}\n```\n\n- `@Tool(description=...)` 生成工具名和说明，模型靠它选工具；\n- `@ToolParam` 生成参数 JSON Schema；\n- 返回值会被包成 tool 消息发回模型。\n\n## 循环在哪\n\n2.x 的 `ToolCallingAdvisor` 驱动循环：模型返回 tool_calls → 应用执行 → 结果回传 → 模型继续。\n你的代码里没有 while。\n\n## 为什么 description 比方法名重要\n\n模型看不到你的 Java 方法名，只看 description。写「什么时候用」，不要写「做什么」。"
+    },
+    {
+      "title": "重启项目",
+      "say": "停止再运行，让新工具注册进去。",
+      "stage": "第 1 幕 · 给它一双手",
+      "check": "启动成功，没有 Bean 循环依赖",
+      "find": [
+        "Run",
+        "Started",
+        "运行"
+      ],
+      "detail": "## 启动失败常见原因\n\n- StudyTools 没加 @Component；\n- AiConfig 方法参数没加 StudyTools；\n- 工具方法不是 public（2.x 支持非 public，但 public 最稳）。"
+    },
+    {
+      "title": "一次问两件事",
+      "say": "让它先算 (12+8)*3，再查 Spring AI 进度。",
+      "stage": "第 2 幕 · 看它动手",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"帮我算 (12+8)*3，再查一下 Spring AI 进度\"}'",
+      "output": "{\"answer\":\"计算结果是 60；Spring AI 已完成 5 关，下一关是「工具调用」...\"}",
+      "check": "回答同时包含 60 和「下一关」",
+      "find": [
+        "Terminal",
+        "60",
+        "进度"
+      ],
+      "celebrate": "🎉 它自己决定调了两个工具。你没写 if/else，也没写 while。",
+      "detail": "## 完整回合\n\n1. 应用把工具清单和参数 Schema 发给模型；\n2. 模型返回 tool_calls；\n3. 应用执行 Java 方法；\n4. 结果作为 tool 消息发回；\n5. 模型继续生成。\n\n模型只负责「申请」，执行权在应用。"
+    },
+    {
+      "title": "看终端日志",
+      "say": "看 IDEA 的 Run 控制台，应该出现工具调用日志。",
+      "stage": "第 2 幕 · 看它动手",
+      "check": "能看到 calculate / courseProgress 相关日志",
+      "find": [
+        "Run",
+        "calculate",
+        "工具"
+      ],
+      "detail": "## 日志是证据\n\n如果回答说「我算好了」但日志没有工具调用，八成是模型在编。\n\n生产里要记录工具名、参数、耗时、结果状态，方便审计。"
+    },
+    {
+      "title": "故意让它失败",
+      "say": "让它算 1/0，看工具失败会不会把接口打崩。",
+      "stage": "第 2 幕 · 看它动手",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"帮我算 1/0\"}'",
+      "output": "{\"answer\":\"1/0 不能计算：除数不能为 0...\"}",
+      "check": "回答说明除零，接口没有 500",
+      "find": [
+        "Terminal",
+        "计算失败"
+      ],
+      "detail": "## 工具错误要分层\n\n- 可重试：超时/临时不可用；\n- 不可重试：参数非法/权限不足；\n- 危险操作：人工确认。\n\n本项目在工具里 catch，返回人话让模型解释。"
+    },
+    {
+      "title": "收束",
+      "say": "下一门课把这两个工具通过 MCP 交给外部客户端。",
+      "stage": "第 3 幕 · 收束",
+      "check": "能说出工具调用循环的四步",
+      "find": [
+        "StudyTools",
+        "工具"
+      ],
+      "celebrate": "🎉 第四关过了。你的助教现在会查、会算、会报时。",
+      "detail": "## 练习\n\n加一个 `@Tool` 返回课程大纲；问「这门课有哪些关」，确认模型调用了新工具。\n\n注意：工具越多，description 越要写清边界，否则模型会选错。"
+    }
+  ]
+}

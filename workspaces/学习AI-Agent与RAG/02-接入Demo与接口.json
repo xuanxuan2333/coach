@@ -1,0 +1,81 @@
+{
+  "format_version": 2,
+  "id": "rag-demo-api",
+  "title": "把 RAG 接进 Demo 和接口",
+  "subtitle": "6 步 · 约 15 分钟 · 本地网页 + OpenAI 兼容",
+  "level": "入门",
+  "minutes": 15,
+  "intro": "把命令行问答变成可点击的网页：四种模式、引用卡片、Agent trace，再暴露一个 OpenAI 兼容接口，方便接 Chatbox / Dify。",
+  "goals": [
+    "会用 CLI 连续追问",
+    "会启动并操作本地 Web Demo",
+    "知道怎么把 RAG 接进别的工具"
+  ],
+  "prereq": [
+    "已完成「装环境与第一次检索」",
+    "终端停在 ai-agent-rag 目录"
+  ],
+  "tags": [
+    "Demo",
+    "API",
+    "接入"
+  ],
+  "language": "zh",
+  "author": "ai-agent:rag",
+  "updated_at": "2026-11-24",
+  "app": {
+    "name": "终端",
+    "match": [
+      "terminal",
+      "iterm",
+      "warp"
+    ]
+  },
+  "steps": [
+    {
+      "title": "回到项目目录",
+      "say": "新开终端的话，先回到 ai-agent-rag。后面命令都在这里跑。",
+      "copy": "cd ~/Documents/AI/dongshou/ai-agent-rag",
+      "check": "pwd 显示 ai-agent-rag"
+    },
+    {
+      "title": "CLI 连续追问",
+      "say": "不带问题直接运行，会进入连续问答。它会带上最近两轮历史，适合追问「那它呢」。输入空行退出。",
+      "copy": ".venv/bin/python scripts/03_ask.py",
+      "output": "连续问答（空行退出），模式 = hybrid ，k = 5\n问> ",
+      "tip": "追问时先说清楚指代，例如「GraphRAG 的 global search 呢？」",
+      "check": "能连续问两轮，答案不串台"
+    },
+    {
+      "title": "启动 Web Demo",
+      "say": "用标准库 http.server，没有前端构建。启动后自动打开 http://127.0.0.1:8765。",
+      "copy": ".venv/bin/python scripts/04_demo.py --open",
+      "output": "RAG Lab Demo: http://127.0.0.1:8765\nCtrl+C 退出。只监听本机。",
+      "warn": "不要把这个端口直接暴露到公网；它没有鉴权。",
+      "check": "浏览器出现深色聊天界面，左上角显示 14 篇 / 97 块"
+    },
+    {
+      "title": "问一题，看引用卡片",
+      "say": "点示例问题或自己输入。答案里的蓝色 [1] 可以点，会高亮下面的来源卡片；卡片上有 chunk_id 和相似度分数。",
+      "copy": "陪练的课程文件放在哪？新增一门课要做什么？",
+      "output": "答案引用 [4][5]，来源是 d09 / d10 的片段",
+      "check": "点击 [4] 能跳到对应来源卡片"
+    },
+    {
+      "title": "切到 Agent 模式",
+      "say": "点左侧「Agent 模式」，再问一个多跳问题。展开答案下面的「工具调用」，能看到它搜了什么、查了图谱、读了几篇文档。",
+      "copy": "GraphRAG 和 Agentic RAG 分别解决什么问题？",
+      "output": "工具调用 · 5 次\nsearch_docs → graph_local → read_doc",
+      "tip": "Agent 更慢也更贵；单点事实题用 RAG 模式就够。",
+      "check": "能看到 trace，且答案引用能对上工具结果"
+    },
+    {
+      "title": "OpenAI 兼容接口",
+      "say": "Demo 同时暴露 /v1/chat/completions。用 curl 模拟一次调用；把 base_url 指向 http://127.0.0.1:8765/v1，就能接 Chatbox、Dify 等工具。",
+      "code": "curl -s http://127.0.0.1:8765/v1/chat/completions \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"model\":\"raglab\",\"messages\":[{\"role\":\"user\",\"content\":\"RAG 的三个核心阶段是什么？\"}]}'",
+      "output": "choices[0].message.content 里是带引用的答案\nusage.total_tokens ≈ 2300",
+      "check": "返回 JSON，finish_reason 是 stop",
+      "tip": "演示完回终端按 Ctrl+C 停掉服务；不要让它一直占着 8765 端口。"
+    }
+  ]
+}

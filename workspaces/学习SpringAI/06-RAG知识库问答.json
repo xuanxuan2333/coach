@@ -1,0 +1,235 @@
+{
+  "format_version": 2,
+  "id": "idea-springai-06-rag",
+  "title": "RAG：让助教查自己的资料",
+  "subtitle": "12 步 · 约 35 分钟 · 切片、向量、检索、引用",
+  "level": "进阶",
+  "minutes": 35,
+  "intro": "加向量库依赖，写本地 embedding、Markdown 入库、检索和 /api/ask，让回答只依据自己的课程笔记并带引用。",
+  "pitch": "助教现在只会聊天和调工具，但它没读过你的资料。这一门我们给它一柜子参考书：把 Markdown 切片、向量化，问问题时先检索、再回答，句末带 [1][2]；资料里没有的，它要敢说没有。",
+  "goals": [
+    "理解 RAG 的五个阶段",
+    "会做切片、入库和检索",
+    "能做出带引用、能拒答的问答接口"
+  ],
+  "prereq": [
+    "已完成第 1~3 门课，聊天正常",
+    "了解 List/Map 和 JSON"
+  ],
+  "resources": [
+    {
+      "title": "参考实现：spring-ai-idea-lab"
+    },
+    {
+      "title": "Spring AI RAG 文档",
+      "url": "https://docs.spring.io/spring-ai/reference/api/retrieval-augmented-generation.html"
+    }
+  ],
+  "tags": [
+    "RAG",
+    "向量",
+    "引用",
+    "IDEA"
+  ],
+  "language": "zh",
+  "author": "ai-agent:spring-ai-idea",
+  "updated_at": "2026-11-26",
+  "app": {
+    "name": "IntelliJ IDEA + 终端",
+    "match": [
+      "intellij idea",
+      "idea",
+      "terminal"
+    ]
+  },
+  "steps": [
+    {
+      "title": "加向量库依赖",
+      "say": "在 pom.xml 加 spring-ai-vector-store。",
+      "stage": "第 1 幕 · 建知识库",
+      "code": "<dependency>\n    <groupId>org.springframework.ai</groupId>\n    <artifactId>spring-ai-vector-store</artifactId>\n</dependency>",
+      "check": "pom 里出现 spring-ai-vector-store",
+      "find": [
+        "pom.xml",
+        "vector",
+        "依赖"
+      ],
+      "detail": "## 为什么是 vector-store\n\n它提供 `VectorStore` 接口和内存版 `SimpleVectorStore`。\n\n入门不接数据库，重启后重新入库，够用；生产换 pgvector/Milvus。"
+    },
+    {
+      "title": "写本地 embedding",
+      "say": "在 rag 包新建 HashingEmbeddingModel，把文本变成 512 维向量。",
+      "stage": "第 1 幕 · 建知识库",
+      "code": "package dev.dongshou.springai.rag;\n\nimport java.util.ArrayList;\nimport java.util.HashMap;\nimport java.util.List;\nimport java.util.Map;\n\nimport org.springframework.ai.document.Document;\nimport org.springframework.ai.embedding.Embedding;\nimport org.springframework.ai.embedding.EmbeddingModel;\nimport org.springframework.ai.embedding.EmbeddingRequest;\nimport org.springframework.ai.embedding.EmbeddingResponse;\n\n/** 零依赖的本地向量模型：英文词 + 中文二字组合，哈希到 512 维。 */\npublic class HashingEmbeddingModel implements EmbeddingModel {\n\n    private final int dimensions;\n\n    public HashingEmbeddingModel(int dimensions) {\n        this.dimensions = dimensions;\n    }\n\n    @Override\n    public EmbeddingResponse call(EmbeddingRequest request) {\n        List<Embedding> embeddings = new ArrayList<>();\n        int index = 0;\n        for (String text : request.getInstructions()) {\n            embeddings.add(new Embedding(embedText(text), index++));\n        }\n        return new EmbeddingResponse(embeddings);\n    }\n\n    @Override\n    public float[] embed(Document document) {\n        return embedText(document.getText());\n    }\n\n    @Override\n    public int dimensions() {\n        return dimensions;\n    }\n\n    float[] embedText(String text) {\n        float[] vector = new float[dimensions];\n        Map<String, Integer> counts = new HashMap<>();\n        for (String token : tokenize(text)) {\n            counts.merge(token, 1, Integer::sum);\n        }\n        for (Map.Entry<String, Integer> entry : counts.entrySet()) {\n            int slot = Math.floorMod(entry.getKey().hashCode(), dimensions);\n            vector[slot] += 1.0f + (float) Math.log(entry.getValue());\n        }\n        double norm = 0;\n        for (float value : vector) {\n            norm += value * value;\n        }\n        norm = Math.sqrt(norm);\n        if (norm > 0) {\n            for (int i = 0; i < vector.length; i++) {\n                vector[i] /= (float) norm;\n            }\n        }\n        return vector;\n    }\n\n    List<String> tokenize(String text) {\n        String normalized = text.toLowerCase().replaceAll(\"[\\\\p{Punct}，。！？、；：“”‘’（）《》【】…—]+\", \" \");\n        List<String> tokens = new ArrayList<>();\n        StringBuilder latin = new StringBuilder();\n        String previous = null;\n        for (char c : normalized.toCharArray()) {\n            if (Character.isLetterOrDigit(c) && c < 128) {\n                latin.append(c);\n                previous = null;\n            } else if (Character.isLetterOrDigit(c)) {\n                if (latin.length() > 0) {\n                    tokens.add(latin.toString());\n                    latin.setLength(0);\n                }\n                String current = String.valueOf(c);\n                if (previous != null) {\n                    tokens.add(previous + current);\n                }\n                previous = current;\n            } else {\n                if (latin.length() > 0) {\n                    tokens.add(latin.toString());\n                    latin.setLength(0);\n                }\n                previous = null;\n            }\n        }\n        if (latin.length() > 0) {\n            tokens.add(latin.toString());\n        }\n        return tokens;\n    }\n}\n",
+      "check": "类实现 EmbeddingModel，有 embed(Document) 和 embedText",
+      "find": [
+        "HashingEmbeddingModel",
+        "EmbeddingModel",
+        "向量"
+      ],
+      "detail": "## 为什么不用真模型\n\nDeepSeek 没有 embedding API；本地哈希零依赖、零额外 key，适合先把链路跑通。\n\n它只保留词面相似度，语义能力弱；第 6 关会讲怎么换成真模型。"
+    },
+    {
+      "title": "写 Markdown 入库",
+      "say": "新建 KbIngestService，启动时读 kb/*.md，按标题切块并写入 VectorStore。",
+      "stage": "第 1 幕 · 建知识库",
+      "code": "package dev.dongshou.springai.rag;\n\nimport java.io.IOException;\nimport java.nio.charset.StandardCharsets;\nimport java.util.ArrayList;\nimport java.util.List;\n\nimport org.slf4j.Logger;\nimport org.slf4j.LoggerFactory;\nimport org.springframework.ai.document.Document;\nimport org.springframework.ai.vectorstore.VectorStore;\nimport org.springframework.beans.factory.annotation.Value;\nimport org.springframework.boot.ApplicationArguments;\nimport org.springframework.boot.ApplicationRunner;\nimport org.springframework.core.io.Resource;\nimport org.springframework.core.io.support.PathMatchingResourcePatternResolver;\nimport org.springframework.stereotype.Service;\n\n/** 把 src/main/resources/kb/*.md 切片、向量化，放进 VectorStore。 */\n@Service\npublic class KbIngestService implements ApplicationRunner {\n\n    private static final Logger log = LoggerFactory.getLogger(KbIngestService.class);\n\n    private final VectorStore vectorStore;\n    private final int chunkSize;\n    private final int overlap;\n\n    public KbIngestService(VectorStore vectorStore,\n                           @Value(\"${app.kb.chunk-size:400}\") int chunkSize,\n                           @Value(\"${app.kb.overlap:50}\") int overlap) {\n        this.vectorStore = vectorStore;\n        this.chunkSize = chunkSize;\n        this.overlap = overlap;\n    }\n\n    @Override\n    public void run(ApplicationArguments args) {\n        try {\n            int chunks = ingestAll();\n            log.info(\"知识库就绪：{} 个切片\", chunks);\n        } catch (IOException e) {\n            log.warn(\"知识库导入失败：{}\", e.getMessage());\n        }\n    }\n\n    public int ingestAll() throws IOException {\n        Resource[] resources = new PathMatchingResourcePatternResolver()\n                .getResources(\"classpath:kb/*.md\");\n        List<Document> documents = new ArrayList<>();\n        for (Resource resource : resources) {\n            String filename = resource.getFilename() == null ? \"unknown.md\" : resource.getFilename();\n            documents.addAll(split(filename, resource.getContentAsString(StandardCharsets.UTF_8)));\n        }\n        if (!documents.isEmpty()) {\n            vectorStore.add(documents);\n        }\n        return documents.size();\n    }\n\n    List<Document> split(String source, String markdown) {\n        String title = \"未命名文档\";\n        for (String line : markdown.split(\"\\n\")) {\n            if (line.startsWith(\"# \")) {\n                title = line.substring(2).strip();\n                break;\n            }\n        }\n\n        List<Document> documents = new ArrayList<>();\n        String section = \"\";\n        StringBuilder body = new StringBuilder();\n        for (String line : markdown.split(\"\\n\", -1)) {\n            if (line.startsWith(\"## \")) {\n                addSection(documents, source, title, section, body.toString());\n                section = line.substring(3).strip();\n                body.setLength(0);\n            } else if (!line.startsWith(\"# \")) {\n                body.append(line).append('\\n');\n            }\n        }\n        addSection(documents, source, title, section, body.toString());\n        return documents;\n    }\n\n    private void addSection(List<Document> documents, String source,\n                            String title, String section, String text) {\n        String prefix = \"《\" + title + \"》\" + (section.isBlank() ? \"\" : \" · \" + section) + \"\\n\";\n        StringBuilder current = new StringBuilder(prefix);\n        for (String paragraph : text.split(\"\\n\\\\s*\\n\")) {\n            String clean = paragraph.strip();\n            if (clean.isBlank()) {\n                continue;\n            }\n            if (current.length() + clean.length() > chunkSize && current.length() > prefix.length()) {\n                documents.add(document(source, title, section, current.toString()));\n                current = new StringBuilder(prefix);\n            }\n            current.append(clean).append('\\n');\n        }\n        if (current.length() > prefix.length()) {\n            documents.add(document(source, title, section, current.toString()));\n        }\n    }\n\n    private Document document(String source, String title, String section, String text) {\n        return Document.builder()\n                .text(text)\n                .metadata(\"source\", source)\n                .metadata(\"title\", title)\n                .metadata(\"section\", section)\n                .build();\n    }\n}\n",
+      "check": "类实现 ApplicationRunner，有 split 和 vectorStore.add",
+      "find": [
+        "KbIngestService",
+        "切片",
+        "VectorStore"
+      ],
+      "detail": "## 切片规则\n\n按 `##` 分节，段落打包，单块最多 400 字；每块带 title/source/section。\n\n元数据是后面做引用和过滤的基础；只存文本，引用就只能编。"
+    },
+    {
+      "title": "写检索服务",
+      "say": "新建 RagService，把问题向量化后取 topK，并拼成带编号的上下文。",
+      "stage": "第 1 幕 · 建知识库",
+      "code": "package dev.dongshou.springai.rag;\n\nimport java.util.ArrayList;\nimport java.util.List;\n\nimport org.springframework.ai.document.Document;\nimport org.springframework.ai.vectorstore.SearchRequest;\nimport org.springframework.ai.vectorstore.VectorStore;\nimport org.springframework.beans.factory.annotation.Value;\nimport org.springframework.stereotype.Service;\n\nimport dev.dongshou.springai.chat.Source;\n\n/** 向量检索 + 拼带编号的上下文。 */\n@Service\npublic class RagService {\n\n    private final VectorStore vectorStore;\n    private final int topK;\n    private final double minScore;\n\n    public RagService(VectorStore vectorStore,\n                      @Value(\"${app.rag.top-k:4}\") int topK,\n                      @Value(\"${app.rag.min-score:0.1}\") double minScore) {\n        this.vectorStore = vectorStore;\n        this.topK = topK;\n        this.minScore = minScore;\n    }\n\n    public Retrieval retrieve(String question) {\n        List<Document> documents = vectorStore.similaritySearch(SearchRequest.builder()\n                .query(question)\n                .topK(topK)\n                .similarityThreshold(minScore)\n                .build());\n        if (documents == null || documents.isEmpty()) {\n            return new Retrieval(\"\", List.of());\n        }\n\n        StringBuilder context = new StringBuilder();\n        List<Source> sources = new ArrayList<>();\n        int index = 1;\n        for (Document document : documents) {\n            String title = String.valueOf(document.getMetadata().getOrDefault(\"title\", \"未命名\"));\n            String text = document.getText() == null ? \"\" : document.getText();\n            context.append('[').append(index).append(\"] 《\").append(title).append(\"》\\n\")\n                    .append(text.length() > 800 ? text.substring(0, 800) + \"…\" : text)\n                    .append(\"\\n\\n\");\n            sources.add(new Source(index, title, snippet(text),\n                    document.getScore() == null ? 0 : Math.round(document.getScore() * 1000) / 1000.0));\n            index++;\n        }\n        return new Retrieval(context.toString().strip(), sources);\n    }\n\n    private static String snippet(String text) {\n        String flat = text.replaceAll(\"\\\\s+\", \" \").strip();\n        return flat.length() <= 100 ? flat : flat.substring(0, 100) + \"…\";\n    }\n\n    public record Retrieval(String context, List<Source> sources) {\n    }\n}\n",
+      "check": "有 SearchRequest、topK、minScore，返回 Retrieval(context, sources)",
+      "find": [
+        "RagService",
+        "检索",
+        "topK"
+      ],
+      "detail": "## 检索完只做两件事\n\n1. 拼 `[1] 标题 + 原文`；\n2. 返回 sources 给前端/接口。\n\n模型不会自动引用；编号和 sources 是应用构造的。"
+    },
+    {
+      "title": "读代码：检索结果怎么变成引用",
+      "say": "打开 RagService，跟着 question 从 similaritySearch 走到 sources。",
+      "stage": "第 1 幕 · 建知识库",
+      "copy": "open -a \"IntelliJ IDEA\" ~/Documents/AI/dongshou/spring-ai-idea/src/main/java/dev/dongshou/springai/rag/RagService.java",
+      "check": "能说出 topK、minScore 分别控制什么，[1] 是谁加的",
+      "find": [
+        "similaritySearch",
+        "topK",
+        "检索"
+      ],
+      "detail": "## 三行核心\n\n```java\nList<Document> documents = vectorStore.similaritySearch(\n        SearchRequest.builder()\n                .query(question)\n                .topK(topK)\n                .similarityThreshold(minScore)\n                .build());\n```\n\n- `topK`：最多取几块；\n- `minScore`：低于这个分数直接丢；\n- 返回的是 `Document`，带 text 和 metadata。\n\n## 编号是应用加的\n\n```java\ncontext.append('[').append(index).append(\"] 《\").append(title).append(\"》\\n\");\n```\n\n模型看到的是 `[1] 标题 + 原文`。`sources` 也在这个循环里生成，接口返回给前端。\n模型不会自动给你编号；不构造编号，它就可能编来源。\n\n## 为什么先过滤再拼上下文\n\n把无关块塞给模型，它容易「硬套资料」。阈值和 topK 是成本与噪声的平衡。"
+    },
+    {
+      "title": "装配 RAG Bean",
+      "say": "把 AiConfig 换成最终版，加上 EmbeddingModel 和 VectorStore。",
+      "stage": "第 1 幕 · 建知识库",
+      "code": "package dev.dongshou.springai.config;\n\nimport java.io.IOException;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.ai.embedding.EmbeddingModel;\nimport org.springframework.ai.session.DefaultSessionService;\nimport org.springframework.ai.session.InMemorySessionRepository;\nimport org.springframework.ai.session.SessionService;\nimport org.springframework.ai.session.advisor.SessionAdvisors;\nimport org.springframework.ai.vectorstore.SimpleVectorStore;\nimport org.springframework.ai.vectorstore.VectorStore;\nimport org.springframework.beans.factory.annotation.Qualifier;\nimport org.springframework.beans.factory.annotation.Value;\nimport org.springframework.context.annotation.Bean;\nimport org.springframework.context.annotation.Configuration;\nimport org.springframework.core.io.Resource;\n\nimport dev.dongshou.springai.rag.HashingEmbeddingModel;\nimport dev.dongshou.springai.tools.StudyTools;\n\n@Configuration\npublic class AiConfig {\n\n    @Bean\n    public ChatClient baseChatClient(ChatClient.Builder builder,\n                                     @Value(\"classpath:prompts/system.md\") Resource persona) throws IOException {\n        return builder.defaultSystem(persona).build();\n    }\n\n    @Bean\n    public ChatClient assistantChatClient(@Qualifier(\"baseChatClient\") ChatClient base,\n                                          SessionService sessionService,\n                                          StudyTools studyTools) {\n        return base.mutate()\n                .defaultAdvisors(SessionAdvisors.builder(sessionService).build())\n                .defaultTools(studyTools)\n                .build();\n    }\n\n    @Bean\n    public EmbeddingModel embeddingModel() {\n        return new HashingEmbeddingModel(512);\n    }\n\n    @Bean\n    public VectorStore vectorStore(EmbeddingModel embeddingModel) {\n        return SimpleVectorStore.builder(embeddingModel).build();\n    }\n\n    @Bean\n    public SessionService sessionService() {\n        return DefaultSessionService.builder()\n                .sessionRepository(InMemorySessionRepository.builder().build())\n                .build();\n    }\n}\n",
+      "check": "AiConfig 里有 embeddingModel 和 vectorStore 两个 @Bean",
+      "find": [
+        "AiConfig",
+        "EmbeddingModel",
+        "VectorStore",
+        "配置"
+      ],
+      "detail": "## 依赖注入\n\nKbIngestService 注入 VectorStore；RagService 也注入 VectorStore；ChatService 不直接碰向量库。\n\n换实现只改 AiConfig。"
+    },
+    {
+      "title": "写一篇知识库文档",
+      "say": "在 src/main/resources/kb 新建 spring-ai.md，粘贴课程笔记。",
+      "stage": "第 2 幕 · 查资料",
+      "code": "# Spring AI 课程笔记\n\n## RAG 的五个阶段\n\nRAG 分为五步：导入文档、切片、向量化、检索、带资料生成。\n\n切片默认 400 字，重叠 50 字；每块带 title、source、section 元数据。\n检索取 topK=4，相似度低于 0.1 的块丢掉。\n\n## 记忆怎么实现\n\n模型本身没有记忆。应用把同一个 sessionId 下的历史消息重新拼进 Prompt。\nSpring AI 2.1 用 Session 和 SessionAdvisors；1.x 的 ChatMemory 已弃用。\n\n## 工具调用怎么实现\n\n模型返回 tool_calls，应用执行 Java 方法，再把结果作为 tool 消息发回模型。\n模型只能申请调用，执行权和权限在应用手里。\n\n## 引用与拒答\n\n命中块按 [1][2] 编号拼进 Prompt，要求模型句末标注来源。\n资料没有覆盖时明确拒答，不要用常识补。",
+      "check": "kb 目录下有 spring-ai.md，含 RAG 五阶段",
+      "find": [
+        "spring-ai.md",
+        "kb",
+        "RAG",
+        "知识库"
+      ],
+      "detail": "## 知识库就是你的资料\n\n先放一篇自己写的笔记，确认「问它 → 引用它」成立。\n\n真实项目里换业务文档，切片规则可能要按标题/表格调整。"
+    },
+    {
+      "title": "补两个返回结构",
+      "say": "在 chat 包补 Source 和 ChatReply 两个 record，RAG 接口要用。",
+      "stage": "第 1 幕 · 建知识库",
+      "code": "// 文件 1：src/main/java/dev/dongshou/springai/chat/Source.java\npackage dev.dongshou.springai.chat;\n\npublic record Source(int index, String title, String snippet, double score) {\n}\n\n// 文件 2：src/main/java/dev/dongshou/springai/chat/ChatReply.java\npackage dev.dongshou.springai.chat;\n\nimport java.util.List;\n\npublic record ChatReply(String answer, String sessionId, List<Source> sources) {\n}",
+      "check": "chat 包下有 Source.java 和 ChatReply.java，字段和下面一致",
+      "find": [
+        "Source",
+        "ChatReply",
+        "record",
+        "结构"
+      ],
+      "detail": "## 为什么单独定义\n\n`Source` 是引用来源，`ChatReply` 是 RAG 接口的返回体。\n\n它们只描述数据形状，不写逻辑；接口和前端都靠这两个契约。"
+    },
+    {
+      "title": "写 RAG 接口",
+      "say": "新建 RagController，暴露 POST /api/ask：检索、拼上下文、调模型。",
+      "stage": "第 2 幕 · 查资料",
+      "code": "package dev.dongshou.springai.rag;\n\nimport java.util.Map;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.beans.factory.annotation.Qualifier;\nimport org.springframework.validation.annotation.Validated;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PostMapping;\nimport org.springframework.web.bind.annotation.RequestBody;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport dev.dongshou.springai.chat.ChatReply;\nimport dev.dongshou.springai.chat.ChatRequest;\nimport jakarta.validation.Valid;\n\n@RestController\n@RequestMapping(\"/api\")\n@Validated\npublic class RagController {\n\n    private final RagService ragService;\n    private final ChatClient baseChatClient;\n\n    public RagController(RagService ragService, @Qualifier(\"baseChatClient\") ChatClient baseChatClient) {\n        this.ragService = ragService;\n        this.baseChatClient = baseChatClient;\n    }\n\n    @PostMapping(\"/ask\")\n    public ChatReply ask(@RequestBody @Valid ChatRequest request) {\n        RagService.Retrieval retrieval = ragService.retrieve(request.message());\n        if (retrieval.sources().isEmpty()) {\n            return new ChatReply(\"资料里没有检索到相关内容。\", null, java.util.List.of());\n        }\n        String user = \"【资料】\\n\" + retrieval.context() + \"\\n\\n【问题】\\n\" + request.message();\n        String answer = baseChatClient.prompt().user(user).call().content();\n        return new ChatReply(answer, request.sessionId(), retrieval.sources());\n    }\n\n    @GetMapping(\"/kb\")\n    public Map<String, Object> kb() {\n        return Map.of(\"status\", \"ready\");\n    }\n}\n",
+      "check": "有 /api/ask，返回 answer + sources",
+      "find": [
+        "RagController",
+        "/api/ask",
+        "sources",
+        "接口"
+      ],
+      "detail": "## 为什么单独一个接口\n\n聊天接口继续做普通对话；RAG 接口专门做「带资料回答」，职责清晰，也方便对比。\n\n生产里可以合并，但要保留 sources。"
+    },
+    {
+      "title": "加 RAG 配置",
+      "say": "在 application.yml 加 app.kb 和 app.rag 参数。",
+      "stage": "第 2 幕 · 查资料",
+      "code": "app:\n  kb:\n    chunk-size: 400\n    overlap: 50\n  rag:\n    top-k: 4\n    min-score: 0.1",
+      "check": "yml 里出现 app.rag.top-k 和 min-score",
+      "find": [
+        "application.yml",
+        "rag",
+        "配置"
+      ],
+      "detail": "## 参数先这样\n\ntop-k=4、min-score=0.1。改完跑一次看引用数量，再决定要不要调。\n\n不要一开始就调参；先确认链路通。"
+    },
+    {
+      "title": "重启项目",
+      "say": "停止再运行，日志里应该出现「知识库就绪」。",
+      "stage": "第 2 幕 · 查资料",
+      "check": "日志出现知识库就绪：N 个切片",
+      "find": [
+        "Run",
+        "知识库",
+        "Started"
+      ],
+      "detail": "## 如果切片数是 0\n\n检查 kb 目录是否在 `src/main/resources` 下，文件名是否 `.md`，以及 classpath 是否被重新编译。"
+    },
+    {
+      "title": "问资料里的问题",
+      "say": "POST /api/ask 问 RAG 五阶段，看引用。",
+      "stage": "第 2 幕 · 查资料",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"RAG 的五个阶段是什么？\"}'",
+      "output": "{\"answer\":\"RAG 的五个阶段是：导入文档 → 切片 → 向量化 → 检索 → 带资料生成。[1]\",\"sources\":[{\"index\":1,\"title\":\"Spring AI 课程笔记\",...}]}",
+      "check": "answer 里有五个阶段和 [1]，sources 有标题",
+      "find": [
+        "Terminal",
+        "五个阶段",
+        "sources"
+      ],
+      "celebrate": "🎉 你的助教读上自己的资料了，而且引用可核对。",
+      "detail": "## 引用怎么来的\n\nRagService 给每块编号；RagController 把上下文拼进 Prompt；模型按编号标注；接口同时返回 sources。\n\n如果模型不标 [1]，检查系统提示词和上下文编号。"
+    },
+    {
+      "title": "问资料外的问题",
+      "say": "问 Kubernetes 部署，看它会不会拒答。",
+      "stage": "第 3 幕 · 边界",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"课程里有没有讲 Kubernetes 部署？\"}'",
+      "output": "{\"answer\":\"资料里没有检索到相关内容。\",\"sources\":[]}",
+      "check": "没有编造部署步骤，sources 为空或明确说没有",
+      "find": [
+        "Terminal",
+        "没有",
+        "Kubernetes"
+      ],
+      "detail": "## 拒答是功能\n\n`min-score` 过滤无关块；RagController 在 sources 为空时直接拒答，不调模型。\n\n生产里还要加系统提示词约束，防止模型用常识补。"
+    },
+    {
+      "title": "收束",
+      "say": "现在你有对话、流式、记忆、工具、MCP、RAG。下一门课收尾。",
+      "stage": "第 3 幕 · 边界",
+      "check": "能画出：Markdown → 切片 → 向量 → 检索 → 引用",
+      "find": [
+        "RAG",
+        "sources",
+        "检索"
+      ],
+      "celebrate": "🎉 第六关过了。你的助教已经具备一个 AI 应用的核心能力。",
+      "detail": "## 练习\n\n1. 加第二篇 Markdown，问一个需要两篇资料的问题；\n2. 把 top-k 改成 2，看引用少多少；\n3. 把 min-score 调到 0.3，看拒答是否变多。"
+    }
+  ]
+}

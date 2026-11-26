@@ -1,0 +1,71 @@
+{
+  "id": "idea-first-java",
+  "title": "IDEA：跑通第一个 Java 程序",
+  "subtitle": "10 步 · 约 8 分钟 · 中英界面都能认",
+  "app": {
+    "name": "IntelliJ IDEA",
+    "match": ["IntelliJ IDEA", "IntelliJ", "idea"]
+  },
+  "steps": [
+    {
+      "title": "回到欢迎页",
+      "say": "打开 **IntelliJ IDEA**。如果它直接进了上次的项目，点菜单 **文件 › 关闭项目**（File › Close Project）回到欢迎页。",
+      "find": ["New Project", "新建项目", "Projects", "项目"],
+      "tip": "欢迎页是所有项目的入口，左边是最近项目列表。"
+    },
+    {
+      "title": "新建项目",
+      "say": "点欢迎页右侧蓝色的 **新建项目**（New Project）。",
+      "find": ["New Project", "新建项目"],
+      "tip": "快捷键 ⌘⇧N 也能新建。"
+    },
+    {
+      "title": "选一个 JDK",
+      "say": "顶部 **JDK** 下拉里挑一个（17 或 21 都行）。如果列表是空的，点 **下载 JDK…**（Download JDK）让 IDEA 帮你下。",
+      "find": ["JDK", "Download JDK", "下载 JDK", "添加 JDK", "Add JDK"],
+      "tip": "第一次下 JDK 有一两百 MB，等进度条走完再点下一步。"
+    },
+    {
+      "title": "给项目起名",
+      "say": "**名称**（Name）填 `HelloWorld`，**位置**（Location）用默认路径就好。",
+      "find": ["Name", "名称", "Location", "位置"],
+      "tip": "路径里别带空格和中文，以后用命令行会省很多事。"
+    },
+    {
+      "title": "创建项目",
+      "say": "点 **创建**（Create），IDEA 会建好项目并打开主界面。",
+      "find": ["Create", "创建"],
+      "tip": "第一次打开会建索引，底部进度条走完再操作。"
+    },
+    {
+      "title": "认清三块区域",
+      "say": "左边 **项目**（Project）是文件树，中间是编辑器，右上角绿色 ▶ 是运行按钮。",
+      "find": ["Project", "项目", "src"],
+      "tip": "找不到左栏就按 ⌘1 打开。"
+    },
+    {
+      "title": "新建 Main 类",
+      "say": "右键 **src** 文件夹 → **新建 › Java 类**（New › Java Class），输入 `Main` 回车。",
+      "find": ["src", "新建", "New"],
+      "tip": "⌘N 也能打开新建菜单；类名首字母要大写。"
+    },
+    {
+      "title": "写第一段代码",
+      "say": "把这段敲进 Main.java。照着敲一遍，比复制更能记住。",
+      "code": "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello, IDEA\");\n    }\n}",
+      "tip": "输入 psvm 按 Tab 会自动生成 main 方法；sout 按 Tab 生成打印语句。"
+    },
+    {
+      "title": "运行",
+      "say": "点右上角绿色 ▶，或按 **⌃R**。按钮提示会写「运行 'Main'」（Run 'Main'）。",
+      "find": ["Run", "运行"],
+      "tip": "如果弹出让你选配置，选 Main。"
+    },
+    {
+      "title": "看运行结果",
+      "say": "底部 **运行**（Run）窗口里出现 `Hello, IDEA`，就成了。",
+      "find": ["Run", "运行", "Console", "控制台"],
+      "tip": "以后报错别慌：把第一条红色错误信息贴给 AI，通常就够定位了。"
+    }
+  ]
+}

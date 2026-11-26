@@ -1,0 +1,230 @@
+{
+  "format_version": 2,
+  "id": "idea-springai-01-project-chat",
+  "title": "IDEA 建项目：跑通第一次对话",
+  "subtitle": "13 步 · 约 30 分钟 · 从空项目到 /api/chat",
+  "level": "入门",
+  "minutes": 30,
+  "intro": "在 IntelliJ IDEA 里新建 Maven 项目，写 pom、配置、主类、ChatRequest、ChatService、ChatController，然后运行并问出第一句话。",
+  "pitch": "这次不打开任何现成项目。我们从 IDEA 的「New Project」开始，一步一步建出一个能对话的 Spring AI 应用：建项目、贴 pom、写四个 Java 文件、点运行、发第一句话。做完你会有一个完全属于自己的项目，而不是别人的代码。",
+  "goals": [
+    "会在 IDEA 里建 Maven 项目并配置 Java 21",
+    "能写出最小可运行的 Spring AI 对话接口",
+    "会用运行按钮和 curl 验证服务"
+  ],
+  "prereq": [
+    "IntelliJ IDEA 2024.2+（Ultimate 或带 Spring 插件）",
+    "JDK 21+、Maven",
+    "DeepSeek API key（环境变量 DEEPSEEK_API_KEY）"
+  ],
+  "resources": [
+    {
+      "title": "参考实现：spring-ai-idea-lab"
+    },
+    {
+      "title": "Spring AI ChatClient 文档",
+      "url": "https://docs.spring.io/spring-ai/reference/api/chatclient.html"
+    }
+  ],
+  "tags": [
+    "IDEA",
+    "Spring AI",
+    "ChatClient",
+    "从零"
+  ],
+  "language": "zh",
+  "author": "ai-agent:spring-ai-idea",
+  "updated_at": "2026-11-26",
+  "app": {
+    "name": "IntelliJ IDEA + 终端",
+    "match": [
+      "intellij idea",
+      "idea",
+      "terminal"
+    ]
+  },
+  "steps": [
+    {
+      "title": "打开 IDEA",
+      "say": "先打开 IntelliJ IDEA，停在欢迎页；不要打开任何现成项目。",
+      "stage": "第 1 幕 · 建项目",
+      "copy": "open -a \"IntelliJ IDEA\"",
+      "check": "看到欢迎页，左侧/中间有 New Project",
+      "find": [
+        "New Project",
+        "新建项目"
+      ],
+      "detail": "## 为什么从空项目开始\n\n你会看到每个文件是谁创建的、为什么需要它。之后出问题，也知道去哪个文件改。\n\n本项目用 Maven，不用 IDEA 的 Spring Boot 向导：IDEA 2024.2 的向导不一定带 Spring AI 2.1 依赖，手写 pom 版本可控，也能看懂依赖。"
+    },
+    {
+      "title": "新建 Maven 项目",
+      "say": "点 New Project，左侧选 Maven；不要选 Spring Boot。",
+      "stage": "第 1 幕 · 建项目",
+      "check": "New Project 对话框左侧选中 Maven",
+      "find": [
+        "New Project",
+        "Maven",
+        "新建项目"
+      ],
+      "detail": "## Maven 项目只需要三样东西\n\n- JDK（21+）；\n- GroupId / ArtifactId；\n- 一个 pom.xml。\n\nSpring Boot 和 Spring AI 都是 Maven 依赖，稍后加进 pom 就行。"
+    },
+    {
+      "title": "填名字和位置",
+      "say": "Name 填 spring-ai-idea，位置选 ~/Documents/AI/dongshou，JDK 选 21。",
+      "stage": "第 1 幕 · 建项目",
+      "check": "项目名 spring-ai-idea；Location 在 dongshou 下；JDK 21",
+      "find": [
+        "Name",
+        "Location",
+        "JDK",
+        "名称"
+      ],
+      "detail": "## 目录建议\n\n```\n~/Documents/AI/dongshou/spring-ai-idea/\n├── pom.xml\n└── src/main/java\n```\n\n和 coach、其他 Lab 放同级，后面命令好写。GroupId 填 `dev.dongshou`，ArtifactId 填 `spring-ai-idea`。"
+    },
+    {
+      "title": "替换 pom.xml",
+      "say": "项目建好后，用下面这份 pom 全部替换 IDEA 生成的 pom.xml。",
+      "stage": "第 1 幕 · 建项目",
+      "copy": "open -a \"IntelliJ IDEA\" ~/Documents/AI/dongshou/spring-ai-idea/pom.xml",
+      "code": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<project xmlns=\"http://maven.apache.org/POM/4.0.0\"\n         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"\n         xsi:schemaLocation=\"http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd\">\n    <modelVersion>4.0.0</modelVersion>\n    <parent>\n        <groupId>org.springframework.boot</groupId>\n        <artifactId>spring-boot-starter-parent</artifactId>\n        <version>4.2.0</version>\n        <relativePath/>\n    </parent>\n    <groupId>dev.dongshou</groupId>\n    <artifactId>spring-ai-idea</artifactId>\n    <version>1.0.0</version>\n    <properties>\n        <java.version>21</java.version>\n        <spring-ai.version>2.1.0</spring-ai.version>\n    </properties>\n    <dependencies>\n        <dependency>\n            <groupId>org.springframework.boot</groupId>\n            <artifactId>spring-boot-starter-webmvc</artifactId>\n        </dependency>\n        <dependency>\n            <groupId>org.springframework.boot</groupId>\n            <artifactId>spring-boot-starter-actuator</artifactId>\n        </dependency>\n        <dependency>\n            <groupId>org.springframework.boot</groupId>\n            <artifactId>spring-boot-starter-validation</artifactId>\n        </dependency>\n        <dependency>\n            <groupId>org.springframework.ai</groupId>\n            <artifactId>spring-ai-starter-model-deepseek</artifactId>\n        </dependency>\n        <dependency>\n            <groupId>org.springframework.boot</groupId>\n            <artifactId>spring-boot-configuration-processor</artifactId>\n            <optional>true</optional>\n        </dependency>\n        <dependency>\n            <groupId>org.springframework.boot</groupId>\n            <artifactId>spring-boot-starter-test</artifactId>\n            <scope>test</scope>\n        </dependency>\n    </dependencies>\n    <dependencyManagement>\n        <dependencies>\n            <dependency>\n                <groupId>org.springframework.ai</groupId>\n                <artifactId>spring-ai-bom</artifactId>\n                <version>${spring-ai.version}</version>\n                <type>pom</type>\n                <scope>import</scope>\n            </dependency>\n        </dependencies>\n    </dependencyManagement>\n    <build>\n        <plugins>\n            <plugin>\n                <groupId>org.springframework.boot</groupId>\n                <artifactId>spring-boot-maven-plugin</artifactId>\n            </plugin>\n        </plugins>\n    </build>\n</project>",
+      "check": "pom 里能看到 spring-boot-starter-parent 4.2.0 和 spring-ai-bom 2.1.0",
+      "find": [
+        "pom.xml",
+        "spring-ai-bom",
+        "依赖"
+      ],
+      "detail": "## 这份 pom 在做什么\n\n- parent 固定 Spring Boot 4.2.0；\n- BOM 固定 Spring AI 2.1.0；\n- `spring-ai-starter-model-deepseek` 提供 ChatClient / ChatModel；\n- `webmvc` 提供 HTTP 接口；\n- Java 21。\n\n版本不要东拼西凑，BOM 管住 Spring AI 全家桶。"
+    },
+    {
+      "title": "加载 Maven 依赖",
+      "say": "IDEA 右上角出现 Load Maven Changes，点它；没有就打开 Maven 面板刷新。",
+      "stage": "第 1 幕 · 建项目",
+      "check": "External Libraries 里出现 spring-ai 相关 jar，pom 没有红字",
+      "find": [
+        "Load Maven Changes",
+        "Reload All Maven Projects",
+        "Maven",
+        "重新加载"
+      ],
+      "detail": "## 第一次会下载很久\n\nSpring Boot + Spring AI 依赖第一次大约几十到几百 MB。下载时别重复点，等进度条结束。\n\n下载失败先检查网络；国内可以在 Maven 设置里配镜像。"
+    },
+    {
+      "title": "建包和主类",
+      "say": "在 src/main/java 上右键 → New → Package，填 dev.dongshou.springai。",
+      "stage": "第 1 幕 · 建项目",
+      "check": "src/main/java 下出现 dev/dongshou/springai 目录",
+      "find": [
+        "src/main/java",
+        "dev.dongshou.springai",
+        "包"
+      ],
+      "detail": "## 包名就是目录\n\n`dev.dongshou.springai` 对应 `src/main/java/dev/dongshou/springai`。\n\n在包里右键 → New → Java Class，创建 `SpringAiIdeaApplication`，把下面代码粘进去。"
+    },
+    {
+      "title": "写启动类",
+      "say": "创建 SpringAiIdeaApplication，粘贴启动类代码。",
+      "stage": "第 1 幕 · 建项目",
+      "code": "package dev.dongshou.springai;\n\nimport org.springframework.boot.SpringApplication;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n\n@SpringBootApplication\npublic class SpringAiIdeaApplication {\n\n    public static void main(String[] args) {\n        SpringApplication.run(SpringAiIdeaApplication.class, args);\n    }\n}",
+      "check": "类上有 @SpringBootApplication，有 main 方法",
+      "find": [
+        "SpringAiIdeaApplication",
+        "SpringBootApplication",
+        "启动"
+      ],
+      "detail": "## 启动类只做一件事\n\n`SpringApplication.run` 启动 Spring 容器，扫描同包及子包的 `@RestController`、`@Service`、`@Configuration`。\n\n所以后面的类都放在 `dev.dongshou.springai` 下面。"
+    },
+    {
+      "title": "写 application.yml",
+      "say": "在 src/main/resources 新建 application.yml，粘贴配置。",
+      "stage": "第 1 幕 · 建项目",
+      "code": "server:\n  port: 8080\n\nspring:\n  ai:\n    deepseek:\n      # key 从环境变量读，不要写死\n      api-key: ${DEEPSEEK_API_KEY:}\n      chat:\n        model: deepseek-chat\n        temperature: 0.6\n        max-tokens: 1200",
+      "check": "yml 里能看到 spring.ai.deepseek.api-key 和 model",
+      "find": [
+        "application.yml",
+        "deepseek",
+        "配置"
+      ],
+      "detail": "## Key 不进代码\n\n`${DEEPSEEK_API_KEY:}` 表示从环境变量读；没设置时为空，启动不报错，但调用会 401。\n\n运行前在终端 `export DEEPSEEK_API_KEY=sk-...`，或 IDEA Run Configuration 的 Environment variables 里加。"
+    },
+    {
+      "title": "写 ChatRequest",
+      "say": "在 chat 包新建 record ChatRequest，只放 message 和 sessionId。",
+      "stage": "第 2 幕 · 写对话",
+      "code": "package dev.dongshou.springai.chat;\n\nimport jakarta.validation.constraints.NotBlank;\n\npublic record ChatRequest(@NotBlank String message, String sessionId) {\n}",
+      "check": "message 上有 @NotBlank，sessionId 暂时可以不用",
+      "find": [
+        "ChatRequest",
+        "record",
+        "请求"
+      ],
+      "detail": "## 请求体就是数据形状\n\nSpring 会把 JSON `{\"message\":\"...\"}` 反序列化成这个 record；`@NotBlank` 会拒绝空消息。\n\n`sessionId` 现在没用，第三门课做记忆时直接用上，不用再改请求体。"
+    },
+    {
+      "title": "写 ChatService",
+      "say": "在 chat 包新建 ChatService，注入 ChatClient.Builder 并调用模型。",
+      "stage": "第 2 幕 · 写对话",
+      "code": "package dev.dongshou.springai.chat;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.stereotype.Service;\n\n@Service\npublic class ChatService {\n\n    private final ChatClient chatClient;\n\n    public ChatService(ChatClient.Builder builder) {\n        this.chatClient = builder.build();\n    }\n\n    public String chat(String message) {\n        return chatClient.prompt()\n                .user(message)\n                .call()\n                .content();\n    }\n}",
+      "check": "`chatClient.prompt().user(message).call().content()` 这一行在",
+      "find": [
+        "ChatService",
+        "ChatClient",
+        "服务"
+      ],
+      "detail": "## 三层调用\n\n1. `prompt()` 开始拼请求；\n2. `user(message)` 放用户消息；\n3. `call().content()` 同步拿字符串。\n\nChatClient.Builder 由 Spring AI 自动配置，不用自己 new。"
+    },
+    {
+      "title": "写 ChatController",
+      "say": "在 chat 包新建 ChatController，暴露 POST /api/chat。",
+      "stage": "第 2 幕 · 写对话",
+      "code": "package dev.dongshou.springai.chat;\n\nimport java.util.Map;\n\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PostMapping;\nimport org.springframework.web.bind.annotation.RequestBody;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport jakarta.validation.Valid;\n\n@RestController\n@RequestMapping(\"/api\")\npublic class ChatController {\n\n    private final ChatService chatService;\n\n    public ChatController(ChatService chatService) {\n        this.chatService = chatService;\n    }\n\n    @PostMapping(\"/chat\")\n    public Map<String, String> chat(@RequestBody @Valid ChatRequest request) {\n        return Map.of(\"answer\", chatService.chat(request.message()));\n    }\n\n    @GetMapping(\"/health\")\n    public Map<String, String> health() {\n        return Map.of(\"status\", \"UP\");\n    }\n}",
+      "check": "类上有 @RestController，方法映射是 /api/chat",
+      "find": [
+        "ChatController",
+        "/api/chat",
+        "控制器"
+      ],
+      "detail": "## Controller 只做 HTTP 适配\n\n接收 `ChatRequest`，交给 `ChatService`，把结果包成 Map 返回。\n\n以后加记忆、工具、RAG，优先改 Service，Controller 保持薄。"
+    },
+    {
+      "title": "读代码：一次请求怎么走",
+      "say": "打开 ChatController 找到 chat()，再跳到 ChatService 看它怎么调模型。",
+      "stage": "第 2 幕 · 写对话",
+      "copy": "open -a \"IntelliJ IDEA\" ~/Documents/AI/dongshou/spring-ai-idea/src/main/java/dev/dongshou/springai/chat/ChatController.java",
+      "check": "能说出 Controller 做哪三件事，Service 的 call 链有哪三步",
+      "find": [
+        "chat(",
+        "chatService.chat",
+        "请求"
+      ],
+      "detail": "## 先看 Controller 这两行\n\n```java\n@PostMapping(\"/chat\")\npublic Map<String, String> chat(@RequestBody @Valid ChatRequest request) {\n    return Map.of(\"answer\", chatService.chat(request.message()));\n}\n```\n\n- `@RestController` + `@RequestMapping` 把类变成 HTTP 入口；\n- `@PostMapping(\"/chat\")` 决定「POST /api/chat」；\n- `@RequestBody` 把 JSON 反序列化成 `ChatRequest`；\n- `@Valid` 触发 `@NotBlank`，空消息不会进 Service。\n\nController 不生成答案，它只做 HTTP 适配。\n\n## 再看 Service\n\n```java\nreturn chatClient.prompt()\n        .user(message)\n        .call()\n        .content();\n```\n\n`prompt()` 开始拼请求 → `user()` 放用户消息 → `call()` 同步调模型 → `content()` 取文本。\n\n## 以后改哪\n\n- 加鉴权、改 URL、改请求字段：Controller；\n- 换模型、加记忆、加工具：Service / 配置；\n- 不要把业务逻辑塞回 Controller。"
+    },
+    {
+      "title": "运行项目",
+      "say": "回到启动类，点 main 方法左边的绿色三角，选 Run。",
+      "stage": "第 2 幕 · 写对话",
+      "check": "控制台出现 Started SpringAiIdeaApplication",
+      "find": [
+        "Run",
+        "SpringAiIdeaApplication",
+        "Started",
+        "运行"
+      ],
+      "detail": "## 第一次运行看三件事\n\n1. 端口 8080 没被占；\n2. 日志最后有 Started；\n3. 没有 401/找不到 Bean。\n\n如果启动失败，先看控制台第一段 Caused by。"
+    },
+    {
+      "title": "问第一句",
+      "say": "在 IDEA 底部打开 Terminal，执行 curl 问一句。",
+      "stage": "第 2 幕 · 写对话",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"用一句话解释 ChatClient 是什么\"}'",
+      "output": "{\"answer\":\"ChatClient 是 Spring AI 的应用层门面，负责拼消息、挂 Advisor...\"}",
+      "check": "返回 JSON 里有 answer，且是中文解释",
+      "find": [
+        "Terminal",
+        "answer",
+        "终端"
+      ],
+      "celebrate": "🎉 第一关过了：项目是你自己建的，第一句话也是你发的。下一门课，我们让它一边生成一边显示。",
+      "detail": "## 这条链路\n\n`curl → ChatController → ChatService → ChatClient → DeepSeek`。\n\n下一门课加流式和页面，你会看到同一套代码怎么从「等整段」变成「字一个个出来」。"
+    }
+  ]
+}

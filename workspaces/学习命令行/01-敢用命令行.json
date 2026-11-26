@@ -1,0 +1,63 @@
+{
+  "id": "terminal-basics",
+  "title": "终端：10 分钟敢用命令行",
+  "subtitle": "9 步 · 约 10 分钟 · 每步都能直接复制命令",
+  "app": {
+    "name": "终端",
+    "match": ["terminal", "终端", "iterm", "warp"]
+  },
+  "steps": [
+    {
+      "title": "打开终端",
+      "say": "按 **⌘空格**，输入 `Terminal`（或「终端」）回车。",
+      "find": ["Terminal", "终端"],
+      "tip": "启动台 › 其他 › 终端 也能找到。"
+    },
+    {
+      "title": "读懂提示符",
+      "say": "形如 `用户名@Mac 目录 %` 的这一行叫提示符：告诉你「我是谁、我在哪」。你敲的命令都出现在 `%` 后面。",
+      "tip": "不知道自己在哪，就敲 pwd。"
+    },
+    {
+      "title": "我在哪：pwd",
+      "say": "输入 `pwd` 回车，它会打印当前目录的完整路径（print working directory）。",
+      "copy": "pwd",
+      "tip": "后面所有命令都是「相对当前目录」的，迷路先 pwd。"
+    },
+    {
+      "title": "有什么：ls",
+      "say": "输入 `ls -lah`：列出当前目录的文件，带详情和隐藏文件。",
+      "copy": "ls -lah",
+      "tip": "-l 详情、-a 含隐藏文件、-h 大小用 K/M 显示。"
+    },
+    {
+      "title": "建目录 + 进入",
+      "say": "建一个练习目录并进去。`~` 表示家目录，`&&` 表示前一条成功后再执行下一条。",
+      "copy": "mkdir -p ~/Desktop/terminal-lab && cd ~/Desktop/terminal-lab",
+      "tip": "终端里按 Tab 能自动补全路径，能少打很多字。"
+    },
+    {
+      "title": "写一个文件",
+      "say": "把一句话写进 note.txt。`>` 是覆盖写入，`>>` 是追加。",
+      "copy": "echo \"hello terminal\" > note.txt",
+      "tip": "⚠️ `>` 会直接覆盖同名文件，用之前先 ls 看一眼。"
+    },
+    {
+      "title": "读出来",
+      "say": "用 cat 把文件内容打印到屏幕上。",
+      "copy": "cat note.txt",
+      "tip": "文件长的时候用 less note.txt，按 q 退出。"
+    },
+    {
+      "title": "三个救命键",
+      "say": "**Tab** 补全路径；**↑** 翻上一条命令；**⌃C** 中断卡住的程序。",
+      "tip": "这三个练熟，命令行就不吓人了。"
+    },
+    {
+      "title": "起一个本地服务器",
+      "say": "把当前目录用 HTTP 服务出去：浏览器打开 http://localhost:8000 就能看到。看完在终端按 **⌃C** 停掉。",
+      "copy": "python3 -m http.server 8000",
+      "tip": "很多「本地预览」「真机调试」用的就是这个原理。"
+    }
+  ]
+}

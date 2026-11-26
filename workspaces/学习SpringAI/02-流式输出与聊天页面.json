@@ -1,0 +1,154 @@
+{
+  "format_version": 2,
+  "id": "idea-springai-02-stream",
+  "title": "流式输出：让回答一个字一个字出来",
+  "subtitle": "8 步 · 约 20 分钟 · 加 SSE 和一个能聊天的页面",
+  "level": "入门",
+  "minutes": 20,
+  "intro": "给 ChatService 加 stream 方法，给 Controller 加 SSE 接口，再写一个极简聊天页面，体验边生成边显示。",
+  "pitch": "上一门课要等整段回答生成完才看到字。这一门我们让它一边想一边说：后端换成流式返回，前端用 SSE 接收，再配一个自己的聊天页。做完你会看到文字真的一个一个蹦出来。",
+  "goals": [
+    "理解 call() 和 stream() 的区别",
+    "能写 SSE 接口并让页面消费",
+    "知道流式常见的超时/缓冲坑"
+  ],
+  "prereq": [
+    "已完成第 1 门课，项目能启动并返回 /api/chat"
+  ],
+  "resources": [
+    {
+      "title": "参考实现：spring-ai-idea-lab"
+    },
+    {
+      "title": "Spring AI ChatClient 文档",
+      "url": "https://docs.spring.io/spring-ai/reference/api/chatclient.html"
+    }
+  ],
+  "tags": [
+    "SSE",
+    "流式",
+    "IDEA",
+    "Spring AI"
+  ],
+  "language": "zh",
+  "author": "ai-agent:spring-ai-idea",
+  "updated_at": "2026-11-26",
+  "app": {
+    "name": "IntelliJ IDEA + 浏览器",
+    "match": [
+      "intellij idea",
+      "idea",
+      "chrome",
+      "safari"
+    ]
+  },
+  "steps": [
+    {
+      "title": "给 ChatService 加 stream",
+      "say": "打开 ChatService，在 chat 下面加一个返回 Flux<String> 的 stream 方法。",
+      "stage": "第 1 幕 · 后端流式",
+      "code": "package dev.dongshou.springai.chat;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.stereotype.Service;\n\nimport reactor.core.publisher.Flux;\n\n@Service\npublic class ChatService {\n\n    private final ChatClient chatClient;\n\n    public ChatService(ChatClient.Builder builder) {\n        this.chatClient = builder.build();\n    }\n\n    public String chat(String message) {\n        return chatClient.prompt().user(message).call().content();\n    }\n\n    public Flux<String> stream(String message) {\n        return chatClient.prompt().user(message).stream().content();\n    }\n}",
+      "check": "类里有 chat() 和 stream() 两个方法",
+      "find": [
+        "ChatService",
+        "stream",
+        "Flux",
+        "服务"
+      ],
+      "detail": "## call 和 stream\n\n`call()` 等模型生成完整段再返回；`stream()` 返回 `Flux<String>`，每个元素是一小段文本。\n\nController 把 Flux 直接返回，Spring MVC 会用异步请求处理，不会占住 Tomcat 线程。"
+    },
+    {
+      "title": "给 Controller 加 SSE 接口",
+      "say": "把 ChatController 换成下面这版，新增 /api/chat/stream。",
+      "stage": "第 1 幕 · 后端流式",
+      "code": "package dev.dongshou.springai.chat;\n\nimport java.time.Duration;\nimport java.util.Map;\nimport java.util.UUID;\n\nimport org.springframework.http.MediaType;\nimport org.springframework.http.codec.ServerSentEvent;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PostMapping;\nimport org.springframework.web.bind.annotation.RequestBody;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport jakarta.validation.Valid;\nimport reactor.core.publisher.Flux;\n\n@RestController\n@RequestMapping(\"/api\")\npublic class ChatController {\n\n    private final ChatService chatService;\n\n    public ChatController(ChatService chatService) {\n        this.chatService = chatService;\n    }\n\n    @PostMapping(\"/chat\")\n    public Map<String, String> chat(@RequestBody @Valid ChatRequest request) {\n        return Map.of(\"answer\", chatService.chat(request.message()));\n    }\n\n    @PostMapping(value = \"/chat/stream\", produces = MediaType.TEXT_EVENT_STREAM_VALUE)\n    public Flux<ServerSentEvent<String>> stream(@RequestBody @Valid ChatRequest request) {\n        String sessionId = UUID.randomUUID().toString();\n        Flux<ServerSentEvent<String>> meta = Flux.just(event(\"meta\",\n                \"{\\\"sessionId\\\":\\\"\" + sessionId + \"\\\"}\"));\n        Flux<ServerSentEvent<String>> deltas = chatService.stream(request.message())\n                .map(token -> event(\"delta\", token));\n        return Flux.concat(meta, deltas, Flux.just(event(\"done\", \"\")))\n                .timeout(Duration.ofSeconds(120));\n    }\n\n    @GetMapping(\"/health\")\n    public Map<String, String> health() {\n        return Map.of(\"status\", \"UP\");\n    }\n\n    private ServerSentEvent<String> event(String name, String data) {\n        return ServerSentEvent.<String>builder().event(name).data(data).build();\n    }\n}",
+      "check": "看到 produces = TEXT_EVENT_STREAM_VALUE 和 Flux.concat",
+      "find": [
+        "ChatController",
+        "/chat/stream",
+        "ServerSentEvent",
+        "控制器"
+      ],
+      "detail": "## 事件顺序\n\n`meta` 先给 sessionId，`delta` 是正文片段，`done` 结束。\n\n前端拿到 meta 就能在生成过程中保存会话；只靠最后一段返回，中途刷新就丢了。"
+    },
+    {
+      "title": "读代码：SSE 是怎么拼出来的",
+      "say": "打开 ChatController 的 stream()，按 meta → delta → done 读一遍。",
+      "stage": "第 1 幕 · 后端流式",
+      "copy": "open -a \"IntelliJ IDEA\" ~/Documents/AI/dongshou/spring-ai-idea/src/main/java/dev/dongshou/springai/chat/ChatController.java",
+      "check": "能说出四种事件里 meta 为什么先发、delta 是怎么来的",
+      "find": [
+        "stream(",
+        "ServerSentEvent",
+        "事件"
+      ],
+      "detail": "## 关键三行\n\n```java\nFlux<ServerSentEvent<String>> meta = Flux.just(event(\"meta\", sessionId));\nFlux<ServerSentEvent<String>> deltas = chatService.stream(message)\n        .map(token -> event(\"delta\", token));\nreturn Flux.concat(meta, deltas, Flux.just(event(\"done\", \"\")));\n```\n\n- `produces = TEXT_EVENT_STREAM_VALUE` 告诉 Spring 用 SSE；\n- `meta` 先发：前端拿到 sessionId，中途刷新也不丢会话；\n- `map(token -> event(\"delta\", token))`：模型每吐一个片段，就包成一个 SSE 事件；\n- `Flux.concat` 保证顺序：meta 一定在 delta 前，done 在最后。\n\n## 为什么不是 WebSocket\n\n这里是单向推送：服务器 → 浏览器。SSE 更轻，浏览器自带断线重连。\n\n## 还能用在哪\n\n进度条、长任务日志、AI 打字机效果，都是同一个模式。"
+    },
+    {
+      "title": "写一个极简页面",
+      "say": "在 src/main/resources/static 新建 index.html，粘贴页面代码。",
+      "stage": "第 2 幕 · 前端接收",
+      "code": "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>Spring AI 助手</title>\n    <style>\n        body { font-family: -apple-system, \"PingFang SC\", sans-serif; background: #f6f4ee; color: #1d231f; }\n        main { max-width: 720px; margin: 40px auto; padding: 0 20px; }\n        #answer { background: #fffdf8; border: 1px solid #e4dfd3; border-radius: 12px;\n                  padding: 16px; min-height: 160px; white-space: pre-wrap; line-height: 1.7; }\n        form { display: flex; gap: 8px; margin-top: 12px; }\n        input { flex: 1; padding: 11px; border: 1px solid #e4dfd3; border-radius: 8px; font: inherit; }\n        button { padding: 11px 18px; border: 0; border-radius: 8px; background: #23624a; color: #fff; font: inherit; }\n    </style>\n</head>\n<body>\n<main>\n    <h1>Spring AI 助手</h1>\n    <div id=\"answer\">你好，问点什么。</div>\n    <form id=\"form\">\n        <input id=\"input\" placeholder=\"例如：RAG 分几步？\" autocomplete=\"off\">\n        <button>发送</button>\n    </form>\n</main>\n<script>\n    const form = document.querySelector('#form');\n    const input = document.querySelector('#input');\n    const answer = document.querySelector('#answer');\n    form.addEventListener('submit', async (event) => {\n        event.preventDefault();\n        const message = input.value.trim();\n        if (!message) return;\n        input.value = '';\n        answer.textContent = '';\n        const response = await fetch('/api/chat/stream', {\n            method: 'POST',\n            headers: {'Content-Type': 'application/json'},\n            body: JSON.stringify({message})\n        });\n        const reader = response.body.getReader();\n        const decoder = new TextDecoder();\n        let buffer = '';\n        while (true) {\n            const {done, value} = await reader.read();\n            if (done) break;\n            buffer += decoder.decode(value, {stream: true});\n            let index;\n            while ((index = buffer.indexOf('\\n\\n')) >= 0) {\n                const raw = buffer.slice(0, index);\n                buffer = buffer.slice(index + 2);\n                let name = 'message';\n                const data = [];\n                for (const line of raw.split('\\n')) {\n                    if (line.startsWith('event:')) name = line.slice(6).trim();\n                    if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));\n                }\n                if (name === 'delta') answer.textContent += data.join('\\n');\n            }\n        }\n    });\n</script>\n</body>\n</html>",
+      "check": "static/index.html 存在，页面里有 fetch('/api/chat/stream')",
+      "find": [
+        "index.html",
+        "static",
+        "页面"
+      ],
+      "detail": "## 页面只做三件事\n\n1. 输入问题；\n2. fetch 流式接口；\n3. 按 SSE 事件块解析，把 `delta` 追加到页面。\n\n没有框架，方便你看清 SSE 的真实格式。"
+    },
+    {
+      "title": "重启项目",
+      "say": "回到 IDEA，停止再运行启动类，让新接口生效。",
+      "stage": "第 2 幕 · 前端接收",
+      "check": "控制台再次出现 Started SpringAiIdeaApplication",
+      "find": [
+        "Run",
+        "SpringAiIdeaApplication",
+        "Started",
+        "运行"
+      ],
+      "detail": "## 没有热部署\n\n这里没装 devtools，改 Java 代码必须重启。页面文件（static）改完刷新浏览器即可。\n\n生产里可以用 Spring Boot DevTools，但别在课程阶段引入额外变量。"
+    },
+    {
+      "title": "浏览器体验",
+      "say": "打开 http://localhost:8080，输入「用三句话介绍 RAG」。",
+      "stage": "第 2 幕 · 前端接收",
+      "copy": "open http://localhost:8080",
+      "check": "文字逐步出现，不是等几秒后整段出现",
+      "find": [
+        "localhost:8080",
+        "发送"
+      ],
+      "detail": "## 看首字延迟\n\n流式的价值不是总时长变短，而是首字延迟变短。你可以在浏览器 Network 里看事件流，`delta` 会持续到达。"
+    },
+    {
+      "title": "curl 验证事件",
+      "say": "再用 curl -N 看一眼原始 SSE，确认事件名。",
+      "stage": "第 2 幕 · 前端接收",
+      "code": "curl -N -X POST http://127.0.0.1:8080/api/chat/stream \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"用三句话介绍 RAG\"}'",
+      "output": "event:meta\ndata: {\"sessionId\":\"...\"}\n\nevent:delta\ndata: RAG\n...\nevent:done\ndata:",
+      "check": "能看到 meta / delta / done 三种事件",
+      "find": [
+        "Terminal",
+        "event:meta",
+        "终端"
+      ],
+      "celebrate": "🎉 你的助教现在会「说话」了：首字更快，页面也不用干等。",
+      "detail": "## 常见坑\n\n- 不加 -N：curl 自己缓冲，看起来像一次性返回；\n- 网关缓冲：Nginx 要 `proxy_buffering off`；\n- 超时：流式连接更长，要设总超时。"
+    },
+    {
+      "title": "收束",
+      "say": "下一门课给它记忆：同一个 sessionId 下，它要记得你。",
+      "stage": "第 3 幕 · 收束",
+      "check": "能说出 call/stream 的区别和 SSE 三种事件",
+      "find": [
+        "ChatController",
+        "stream",
+        "流式"
+      ],
+      "celebrate": "🎉 第二关过了。你已经有一个能流式输出、有自己页面的聊天应用。",
+      "detail": "## 练习\n\n把页面里的 `delta` 追加改成打字机效果（每个字加 20ms 延迟），观察体验差别。\n\n注意：真正的流式延迟来自模型，不要在前端人为拖慢生产代码。"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coach.local/schema/workspace.schema.json",
+  "title": "陪练模块（工作区）元数据",
+  "description": "workspaces/<模块>/_workspace.json，可选。没有这个文件时，模块名 = 文件夹名，图标用默认值。",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "显示名，如「学习 Unity3D」"
+    },
+    "emoji": {
+      "type": "string",
+      "description": "列表里的图标，如 🧩"
+    },
+    "desc": {
+      "type": "string",
+      "description": "一句话描述"
+    },
+    "order": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "排序，越小越靠前"
+    },
+    "category": {
+      "type": "string",
+      "description": "所属大类，例如「游戏引擎」「AI 与大模型」；首页按大类分组，没写就是「未分类」"
+    }
+  }
+}

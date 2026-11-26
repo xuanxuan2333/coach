@@ -1,0 +1,172 @@
+{
+  "format_version": 2,
+  "id": "idea-springai-05-mcp",
+  "title": "MCP：把工具交给外部客户端",
+  "subtitle": "8 步 · 约 18 分钟 · Spring AI MCP Server",
+  "level": "进阶",
+  "minutes": 18,
+  "intro": "加 MCP Server 依赖和配置，把课程进度、计算器通过 @McpTool 暴露出去，用 JSON-RPC 验证 tools/list 和 tools/call。",
+  "pitch": "网页能调用你的工具，但 Claude Desktop、Cursor 这些客户端看不到。这一门把同一套工具通过 MCP 暴露出去：外部客户端能列出它们、调用它们。做完你会看到「助教」变成「平台」的第一步。",
+  "goals": [
+    "理解 MCP 的 discover/list/call",
+    "会写 @McpTool 并配置现代协议",
+    "能用 JSON-RPC 验证工具"
+  ],
+  "prereq": [
+    "已完成第 4 门课，工具调用正常",
+    "理解 JSON 和 HTTP 头"
+  ],
+  "resources": [
+    {
+      "title": "MCP 协议",
+      "url": "https://modelcontextprotocol.io/"
+    },
+    {
+      "title": "Spring AI MCP Server",
+      "url": "https://docs.spring.io/spring-ai/reference/api/mcp/mcp-annotations-server.html"
+    }
+  ],
+  "tags": [
+    "MCP",
+    "Tool",
+    "JSON-RPC",
+    "IDEA"
+  ],
+  "language": "zh",
+  "author": "ai-agent:spring-ai-idea",
+  "updated_at": "2026-11-26",
+  "app": {
+    "name": "IntelliJ IDEA + 终端",
+    "match": [
+      "intellij idea",
+      "idea",
+      "terminal"
+    ]
+  },
+  "steps": [
+    {
+      "title": "加 MCP 依赖",
+      "say": "在 pom.xml 加 spring-ai-starter-mcp-server-webmvc。",
+      "stage": "第 1 幕 · 装 MCP",
+      "code": "<dependency>\n    <groupId>org.springframework.ai</groupId>\n    <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>\n</dependency>",
+      "check": "pom 里出现 spring-ai-starter-mcp-server-webmvc",
+      "find": [
+        "pom.xml",
+        "mcp",
+        "依赖"
+      ],
+      "detail": "## WebMVC 版\n\n`spring-ai-starter-mcp-server-webmvc` 复用现有 8080 端口，端点默认 `/mcp`。\n\n不需要单独起服务，也不需要 WebFlux。"
+    },
+    {
+      "title": "配置协议和扫描",
+      "say": "在 application.yml 的 spring.ai 下加 mcp 配置。",
+      "stage": "第 1 幕 · 装 MCP",
+      "code": "spring:\n  ai:\n    mcp:\n      server:\n        name: spring-ai-idea\n        version: 1.0.0\n        protocol: MODERN\n        annotation-scanner:\n          enabled: true",
+      "check": "protocol 是 MODERN，annotation-scanner 是 enabled",
+      "find": [
+        "application.yml",
+        "MODERN",
+        "mcp",
+        "配置"
+      ],
+      "detail": "## 现代协议\n\n`MODERN` 是 2026-07-28 版协议；客户端要发 `Mcp-Method`、`MCP-Protocol-Version` 和 `_meta`。\n\nannotation-scanner 打开后，`@McpTool` 方法会被自动注册。"
+    },
+    {
+      "title": "创建 McpTools",
+      "say": "在 mcp 包新建 McpTools，复用 StudyTools 的两个方法。",
+      "stage": "第 1 幕 · 装 MCP",
+      "code": "package dev.dongshou.springai.mcp;\n\nimport org.springframework.ai.mcp.annotation.McpTool;\nimport org.springframework.ai.mcp.annotation.McpToolParam;\nimport org.springframework.stereotype.Component;\n\nimport dev.dongshou.springai.tools.StudyTools;\n\n@Component\npublic class McpTools {\n\n    private final StudyTools studyTools;\n\n    public McpTools(StudyTools studyTools) {\n        this.studyTools = studyTools;\n    }\n\n    @McpTool(name = \"course_progress\", description = \"查询课程进度\")\n    public String courseProgress(\n            @McpToolParam(description = \"课程名\", required = true) String course) {\n        return studyTools.courseProgress(course);\n    }\n\n    @McpTool(name = \"calculate\", description = \"计算数学表达式\")\n    public String calculate(\n            @McpToolParam(description = \"表达式\", required = true) String expression) {\n        return studyTools.calculate(expression);\n    }\n}\n",
+      "check": "类上有 @Component，方法上有 @McpTool 和 @McpToolParam",
+      "find": [
+        "McpTools",
+        "@McpTool",
+        "工具"
+      ],
+      "detail": "## 注解就是协议\n\n`@McpTool` 生成工具名、描述和 JSON Schema；`@McpToolParam` 生成参数说明。\n\n实现复用 StudyTools，避免网页和 MCP 两套逻辑漂移。"
+    },
+    {
+      "title": "读代码：同一套工具，两个出口",
+      "say": "打开 McpTools，对照 StudyTools，看 @McpTool 只多做了一件事。",
+      "stage": "第 1 幕 · 装 MCP",
+      "copy": "open -a \"IntelliJ IDEA\" ~/Documents/AI/dongshou/spring-ai-idea/src/main/java/dev/dongshou/springai/mcp/McpTools.java",
+      "check": "能说出 @McpTool 和 @Tool 的关系，以及为什么复用 StudyTools",
+      "find": [
+        "@McpTool",
+        "McpTools",
+        "工具"
+      ],
+      "detail": "## 注解只负责「暴露」\n\n```java\n@McpTool(name = \"calculate\", description = \"计算数学表达式\")\npublic String calculate(\n        @McpToolParam(description = \"表达式\", required = true) String expression) {\n    return studyTools.calculate(expression);\n}\n```\n\n`@McpTool` 生成 MCP 的 tools/list schema；方法体直接复用 `StudyTools`。\n\n## 两个出口\n\n- 网页：`ChatClient` 的 `@Tool`，走 ToolCallingAdvisor；\n- 外部客户端：MCP `/mcp`，走 JSON-RPC。\n\n同一套业务逻辑，两种协议。改计算规则只改 `StudyTools`，两边同步生效。\n\n## 为什么不在 McpTools 里重写\n\n重复实现迟早漂移：网页算 60，MCP 算 60.0，用户会以为有 bug。"
+    },
+    {
+      "title": "重启项目",
+      "say": "停止再运行，观察日志里 MCP server 是否启动。",
+      "stage": "第 1 幕 · 装 MCP",
+      "check": "启动成功，日志出现 MCP/server 相关信息",
+      "find": [
+        "Run",
+        "Started",
+        "mcp",
+        "运行"
+      ],
+      "detail": "## 如果启动失败\n\n- 依赖没加载；\n- yml 缩进错；\n- 端口被旧进程占。\n\nMCP 和网页共用 8080，不需要新端口。"
+    },
+    {
+      "title": "列出工具",
+      "say": "用 curl 发 tools/list，看服务端暴露了哪些工具。",
+      "stage": "第 2 幕 · 验证协议",
+      "code": "curl -s -X POST http://127.0.0.1:8080/mcp \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: application/json' \\\n  -H 'Mcp-Method: tools/list' \\\n  -H 'MCP-Protocol-Version: 2026-07-28' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}' ",
+      "output": "{\"jsonrpc\":\"2.0\",\"result\":{\"tools\":[{\"name\":\"calculate\",...},{\"name\":\"course_progress\",...}]}}",
+      "check": "返回里有 calculate 和 course_progress",
+      "find": [
+        "Terminal",
+        "tools",
+        "calculate",
+        "终端"
+      ],
+      "detail": "## JSON-RPC 请求长什么样\n\n`method` 是 tools/list；`_meta` 里带协议版本和客户端能力；HTTP 头里再带一遍方法名。\n\n少一个头会返回 -32020，这是现代协议的防错设计。"
+    },
+    {
+      "title": "调用计算工具",
+      "say": "发 tools/call，调 calculate 算 (12+8)*3。",
+      "stage": "第 2 幕 · 验证协议",
+      "code": "curl -s -X POST http://127.0.0.1:8080/mcp \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: application/json' \\\n  -H 'Mcp-Method: tools/call' \\\n  -H 'Mcp-Name: calculate' \\\n  -H 'MCP-Protocol-Version: 2026-07-28' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"calculate\",\"arguments\":{\"expression\":\"(12+8)*3\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}' ",
+      "output": "{\"jsonrpc\":\"2.0\",\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"(12+8)*3 = 60.0\"}],\"isError\":false}}",
+      "check": "返回 text 里有 60",
+      "find": [
+        "Terminal",
+        "60",
+        "calculate",
+        "终端"
+      ],
+      "celebrate": "🎉 外部协议已经能调用你的 Java 工具了。",
+      "detail": "## Mcp-Name 头\n\ntools/call 必须带 `Mcp-Name`，并且和 body 里的 name 一致；不一致会被拒绝。\n\n这是为了防止代理/缓存把请求串错。"
+    },
+    {
+      "title": "调用进度工具",
+      "say": "再调 course_progress，确认业务工具也能用。",
+      "stage": "第 2 幕 · 验证协议",
+      "code": "curl -s -X POST http://127.0.0.1:8080/mcp \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: application/json' \\\n  -H 'Mcp-Method: tools/call' \\\n  -H 'Mcp-Name: course_progress' \\\n  -H 'MCP-Protocol-Version: 2026-07-28' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"course_progress\",\"arguments\":{\"course\":\"Spring AI\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}' ",
+      "output": "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"Spring AI：已完成 5 关...\"}]}}",
+      "check": "返回里有「已完成 5 关」",
+      "find": [
+        "Terminal",
+        "进度",
+        "course_progress"
+      ],
+      "detail": "## 工具名稳定\n\nMCP 工具名会被客户端缓存；改名等于改协议。\n\n本项目用下划线 `course_progress`，和 Java 方法名解耦。"
+    },
+    {
+      "title": "收束",
+      "say": "下一门课让助教读资料：RAG 知识库问答。",
+      "stage": "第 3 幕 · 收束",
+      "check": "能说出 discover/list/call 和三个必需头",
+      "find": [
+        "McpTools",
+        "mcp",
+        "工具"
+      ],
+      "celebrate": "🎉 第五关过了。同一套工具，现在既服务网页，也服务外部 MCP 客户端。",
+      "detail": "## 下一步\n\n支持 Streamable HTTP 的客户端可以填 `http://127.0.0.1:8080/mcp`。\n\n生产要加认证、限流和工具白名单，别把只读工具变成危险操作。"
+    }
+  ]
+}

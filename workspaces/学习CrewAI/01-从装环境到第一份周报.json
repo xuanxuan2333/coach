@@ -1,0 +1,110 @@
+{
+  "format_version": 2,
+  "id": "crewai-first-report",
+  "title": "CrewAI 入门：从装环境到第一份周报",
+  "subtitle": "10 步 · 约 30 分钟 · 配套 ai-agent-crewai",
+  "level": "入门",
+  "minutes": 30,
+  "intro": "把 ai-agent-crewai 跑起来：体检、单 Agent、三人小组、验收打分、经理流程、Flow。每一步都能复制命令，跑完你会有自己的第一份带来源的竞品周报。",
+  "goals": [
+    "知道 Agent / Task / Crew 各管什么",
+    "能跑通顺序流程并看到工具调用",
+    "能用五项指标验收报告",
+    "能对比 sequential 与 hierarchical 的差别"
+  ],
+  "prereq": [
+    "macOS，能打开终端",
+    "DeepSeek API key（环境变量 / config.json / 桌面 deepseek code）",
+    "ai-agent-crewai 与 coach 同级，位于 ~/Documents/AI/dongshou/"
+  ],
+  "resources": [
+    {"title": "教程总览 README", "url": ""},
+    {"title": "CrewAI 官方文档", "url": "https://docs.crewai.com/"}
+  ],
+  "tags": ["CrewAI", "多Agent", "工具", "流程", "评估"],
+  "language": "zh",
+  "author": "ai-agent:crewai",
+  "updated_at": "2026-11-24",
+  "app": {"name": "终端", "match": ["terminal", "iterm", "warp"]},
+  "steps": [
+    {
+      "title": "打开终端，进入项目",
+      "say": "按 ⌘空格 搜「终端」打开。进入与 coach 同级的 ai-agent-crewai 目录。后面所有命令都在这里执行。",
+      "copy": "cd ~/Documents/AI/dongshou/ai-agent-crewai && pwd",
+      "output": "/Users/you/Documents/AI/dongshou/ai-agent-crewai",
+      "tip": "路径不对就先 ls ~/Documents/AI/dongshou 看一眼。",
+      "check": "打印出的路径以 ai-agent-crewai 结尾",
+      "find": ["终端", "Terminal"]
+    },
+    {
+      "title": "体检：缺什么会直接告诉你",
+      "say": "先跑环境体检。它会检查 Python、crewai 版本、DeepSeek key、资料库、检索、输出目录，不调用模型。",
+      "copy": ".venv/bin/python scripts/00_doctor.py",
+      "output": "✅ Python 3.12.4\n✅ crewai 1.15.44\n✅ DeepSeek key：已找到\n✅ 资料库：5 篇\n✅ 切片：30 块，5 个来源编号\n✅ 检索自测：命中 [S1] Cursor › 定价\n结论：可以开始。",
+      "check": "最后一行是「结论：可以开始。」"
+    },
+    {
+      "title": "先看工具：Agent 的手长什么样",
+      "say": "不经过模型，直接调用三个工具。注意返回值里每条都带 [S1] 这种来源编号，这是后面引用的基础。",
+      "copy": ".venv/bin/python scripts/02_tools.py --query \"Cursor 定价\"",
+      "output": "name        : search_sources\ndescription : 在本地竞品资料库中做关键词检索……\n[S1] Cursor › 定价（相关度 2.13）\n- Pro：20 美元/月……",
+      "tip": "工具描述不是注释，是给模型看的提示词；写得越具体，调用越准。",
+      "check": "能看到「工具 search_sources」和带 [S1] 的结果"
+    },
+    {
+      "title": "跑第一个单 Agent",
+      "say": "一个 Agent、一个 Task、一次 kickoff。这是 CrewAI 的 Hello World，先确认模型和网络都通。",
+      "copy": ".venv/bin/python scripts/01_hello.py",
+      "output": "🚀 Crew: crew\n╭─ 📋 Task Completion ─╮\n--- 最终输出（5.5s）---\n值在把复杂任务拆成可控的小步骤……\ntoken：285，请求：1",
+      "warn": "verbose 会打印很多框，这是正常的执行日志，不是报错。",
+      "check": "能看到「Crew Execution Completed」和最终输出"
+    },
+    {
+      "title": "跑正式案例：三个人写周报",
+      "say": "研究员先用工具查四家竞品，把事实清单交给分析师，分析师做完对比和 SWOT，再交给撰稿人写周报。第一次约 1~2 分钟。",
+      "copy": ".venv/bin/python scripts/03_intel_crew.py",
+      "output": "主题：AI 编程助手竞品格局\n流程：sequential\n耗时：82.2s\ntoken：146982\n报告：.../output/竞品周报-20261124-022454.md",
+      "tip": "想看清每一步调用了什么工具，加 --verbose；日志会很长。",
+      "check": "最后打印出「报告：」和一个 .md 路径"
+    },
+    {
+      "title": "打开报告，读前三段",
+      "say": "用 Finder 打开 output 目录，双击最新的一份周报。重点看三样：摘要有没有结论、对比表有没有来源编号、行动建议是不是可执行。",
+      "copy": "open output",
+      "tip": "报告是 Markdown，用 Typora / VS Code / 预览都能看。",
+      "check": "能看到「## 摘要」「## 竞品对比」「## 行动建议」"
+    },
+    {
+      "title": "验收：五项硬指标打分",
+      "say": "不看感觉，看分数。验收脚本检查篇幅、覆盖四家、必备章节、引用来源、对比表格，每项 20 分。",
+      "copy": ".venv/bin/python scripts/05_eval.py",
+      "output": "# 周报验收 · 100/100\n| 篇幅 | 20/20 | ✅ 5059 字 |\n| 覆盖四家竞品 | 20/20 | ✅ |\n| 必备章节 | 20/20 | ✅ |\n| 引用来源 | 20/20 | ✅ 98 处引用 |\n| 对比表格 | 20/20 | ✅ |",
+      "tip": "分数低不可怕，报告里会写「下一步改什么」。",
+      "check": "看到「周报验收」和五项分数"
+    },
+    {
+      "title": "换成经理流程再跑一次",
+      "say": "这次多一个经理角色：它看任务、派人、验收，再派下一个。更慢、更贵，但可能更稳。跑完用 05_eval.py 对比分数。",
+      "copy": ".venv/bin/python scripts/03_intel_crew.py --process hierarchical",
+      "output": "流程：hierarchical\n（经理会多轮派活，耗时和 token 通常高于 sequential）\n报告：.../output/竞品周报-*.md",
+      "warn": "经理模式会明显增加调用次数；先确保顺序流程已经跑通。",
+      "check": "输出里「流程：hierarchical」，并生成新报告"
+    },
+    {
+      "title": "Flow 版本：把 Crew 装进流程",
+      "say": "Flow 管「先准备、再跑 Crew、最后汇总」这些确定性步骤，Crew 只管团队内部怎么分工。看输出里的 [1/3] [2/3] [3/3]。",
+      "copy": ".venv/bin/python scripts/04_flow.py",
+      "output": "[1/3] 主题：AI 编程助手竞品格局\n      流程：sequential\n[2/3] 启动竞品小组（研究员 → 分析师 → 撰稿人）…\n[3/3] 完成",
+      "tip": "生产环境用 Flow 包 Crew，重试和人工审核都挂在 Flow 上。",
+      "check": "能看到 [1/3]、[2/3]、[3/3] 三段输出"
+    },
+    {
+      "title": "改一个角色，观察变化",
+      "say": "用文本编辑器打开 crewlab/crews.py，只改研究员的 backstory（比如加一句「先给结论再给证据」），保存后重跑 03 和 05，对比分数与行文。",
+      "copy": "open -e crewlab/crews.py",
+      "code": "# 只改这一处，别同时改提示词和工具\nbackstory=\"你在咨询公司做了八年行业研究。你先给结论，再给证据；\"\n         \"每条结论都标来源编号，找不到的就说找不到。\"",
+      "tip": "一次只改一个变量，否则不知道是哪个改动起了作用。",
+      "check": "改完重跑，报告风格或分数有变化"
+    }
+  ]
+}

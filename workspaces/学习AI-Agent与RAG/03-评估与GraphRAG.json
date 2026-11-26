@@ -1,0 +1,78 @@
+{
+  "format_version": 2,
+  "id": "rag-eval-graph",
+  "title": "评估与 GraphRAG：用数字决定下一步",
+  "subtitle": "7 步 · 约 30 分钟 · 含一次较慢的建图",
+  "level": "进阶",
+  "minutes": 30,
+  "intro": "先量出基线（dense / BM25 / hybrid），再建知识图谱，比较 vector / local / global 三种查法。你会看到「检索命中」和「答对」不是一回事。",
+  "goals": [
+    "会跑检索评估并读懂 Hit@5 / 要点召回 / MRR",
+    "知道 hybrid 和 rerank 各自解决什么",
+    "能建最小 GraphRAG 图谱并做局部 / 全局查询"
+  ],
+  "prereq": [
+    "已完成前两门课",
+    "DeepSeek 余额足够（建图会调用约 70 次 LLM）"
+  ],
+  "tags": ["评估", "GraphRAG", "指标"],
+  "language": "zh",
+  "author": "ai-agent:rag",
+  "updated_at": "2026-11-24",
+  "app": {"name": "终端", "match": ["terminal", "iterm", "warp"]},
+  "steps": [
+    {
+      "title": "先跑便宜的检索评估",
+      "say": "只算检索指标，不调用生成模型，几秒就能跑完。三种检索各跑一遍 16 道题。",
+      "copy": ".venv/bin/python scripts/05_eval.py --retrieval-only --modes dense,bm25,hybrid",
+      "output": "dense  : 要点召回 0.714\nbm25   : 要点召回 0.893\nhybrid : 要点召回 0.893",
+      "tip": "Hit@5 全是 1.0 不奇怪：14 篇文档太容易命中；要看「要点召回」。",
+      "check": "eval/latest.md 里出现三种配置的对比"
+    },
+    {
+      "title": "打开报告看逐题明细",
+      "say": "报告分总览、分题型、逐题三块。先看「要点召回」最低的题，再点开对应来源看是不是切片问题。",
+      "copy": "open eval/latest.md",
+      "output": "总览表 + 逐题明细（含要点召回、引用、忠实度、正确率）",
+      "check": "能指出一题「命中了文档但没命中要点」的例子"
+    },
+    {
+      "title": "跑完整评估（会花钱）",
+      "say": "生成答案 + LLM 裁判，约 2~5 分钟。第一跑不建议加 --no-cache；结果会按索引指纹缓存。",
+      "copy": "HF_ENDPOINT=https://hf-mirror.com .venv/bin/python scripts/05_eval.py --modes dense,hybrid,hybrid+rerank",
+      "output": "hybrid+rerank 的忠实度 / 正确率通常高于 hybrid\n报告写到 eval/report-*.md",
+      "warn": "每题两次 LLM 调用（生成 + 裁判），16 题 × 3 配置约 100 次调用。",
+      "check": "报告总览里三种配置都有非空指标"
+    },
+    {
+      "title": "建知识图谱",
+      "say": "抽实体关系 → 社区发现 → 社区摘要 → 可视化。每篇文档调一次抽取，结果按文档缓存；重跑不会重复花钱。",
+      "copy": "HF_ENDPOINT=https://hf-mirror.com .venv/bin/python scripts/06_graph_build.py",
+      "output": "完成：200 实体 · 219 关系 · 25 社区 · 25 份摘要\n图谱：.../graph/graph.html",
+      "warn": "第一次约 3~5 分钟、约 6~8 万 token；之后走缓存只要几秒。",
+      "check": "graph/ 下出现 kg.json、communities.json、graph.html"
+    },
+    {
+      "title": "打开图谱，点一个节点",
+      "say": "浏览器打开 graph/graph.html。节点大小是连接数，颜色是社区；拖动、滚轮缩放，点节点看描述，右侧是社区摘要。",
+      "copy": "open graph/graph.html",
+      "output": "200 实体 · 219 关系 · 25 社区",
+      "check": "点「GraphRAG」节点，右侧能看到它的类型和描述"
+    },
+    {
+      "title": "图谱局部查询",
+      "say": "从问题里的实体出发，取 1 跳邻居和相关片段。对比普通向量检索：它多带了实体和关系。",
+      "copy": ".venv/bin/python scripts/07_graph_ask.py \"GraphRAG 的 global search 怎么工作？\" --mode local",
+      "output": "【图谱实体】Global Search / GraphRAG / 社区 …\n【图谱关系】GraphRAG → Global Search：…",
+      "check": "答案里出现实体名和关系，而不只是片段复述"
+    },
+    {
+      "title": "图谱全局查询",
+      "say": "对社区摘要做 map-reduce。适合「这批资料的主要主题/风险」这类问题；比局部查询慢，因为要逐社区提炼再汇总。",
+      "copy": ".venv/bin/python scripts/07_graph_ask.py \"这批资料的主要主题和风险是什么？\" --mode global",
+      "output": "【主要主题】… 【主要风险】…\n模式 global · 约 25s",
+      "tip": "全局查询覆盖广，但细节不如局部；两者可以组合成 Agent 工具。",
+      "check": "答案覆盖 3 个以上主题，并带社区引用"
+    }
+  ]
+}

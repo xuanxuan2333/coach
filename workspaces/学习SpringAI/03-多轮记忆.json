@@ -1,0 +1,180 @@
+{
+  "format_version": 2,
+  "id": "idea-springai-03-memory",
+  "title": "多轮记忆：让它记住你",
+  "subtitle": "9 步 · 约 20 分钟 · 加 SessionAdvisors 和 sessionId",
+  "level": "入门",
+  "minutes": 20,
+  "intro": "加两个依赖、一个 AiConfig、两个 Session 注解，让助教在同一 sessionId 下记住上一轮说的话。",
+  "pitch": "你的助教现在很健忘：第二句就忘了第一句。这一门我们给它 Session 记忆：同一个 sessionId 下，它记得你叫小明；换一个 sessionId，它立刻失忆。做完你会真正理解「记忆不是模型的能力，是应用的工程」。",
+  "goals": [
+    "理解 sessionId 是会话边界",
+    "会用 SessionAdvisors 接入记忆",
+    "能验证「同会话记得、换会话失忆」"
+  ],
+  "prereq": [
+    "已完成第 1、2 门课，项目能流式回答"
+  ],
+  "resources": [
+    {
+      "title": "参考实现：spring-ai-idea-lab"
+    },
+    {
+      "title": "Spring AI Session 文档",
+      "url": "https://docs.spring.io/spring-ai/reference/api/session/concepts.html"
+    }
+  ],
+  "tags": [
+    "Session",
+    "记忆",
+    "sessionId",
+    "IDEA"
+  ],
+  "language": "zh",
+  "author": "ai-agent:spring-ai-idea",
+  "updated_at": "2026-11-26",
+  "app": {
+    "name": "IntelliJ IDEA + 终端",
+    "match": [
+      "intellij idea",
+      "idea",
+      "terminal"
+    ]
+  },
+  "steps": [
+    {
+      "title": "加 Session 依赖",
+      "say": "打开 pom.xml，在 dependencies 里加两个 Spring AI Session 依赖。",
+      "stage": "第 1 幕 · 装记忆",
+      "code": "<dependency>\n    <groupId>org.springframework.ai</groupId>\n    <artifactId>spring-ai-session</artifactId>\n</dependency>\n<dependency>\n    <groupId>org.springframework.ai</groupId>\n    <artifactId>spring-ai-session-advisor</artifactId>\n</dependency>",
+      "check": "dependencies 里出现 spring-ai-session 和 spring-ai-session-advisor",
+      "find": [
+        "pom.xml",
+        "session",
+        "依赖"
+      ],
+      "detail": "## 为什么要两个包\n\n`spring-ai-session` 提供 SessionService 和存储；`spring-ai-session-advisor` 提供 SessionAdvisors，把历史自动拼进 ChatClient 调用。\n\n1.x 用的是 ChatMemory，2.1 已弃用，新项目直接用 Session。"
+    },
+    {
+      "title": "重新加载 Maven",
+      "say": "点 Load Maven Changes，等依赖下载完。",
+      "stage": "第 1 幕 · 装记忆",
+      "check": "External Libraries 里出现 spring-ai-session",
+      "find": [
+        "Load Maven Changes",
+        "Maven",
+        "重新加载"
+      ],
+      "detail": "## 报错先看依赖\n\n如果 import `org.springframework.ai.session` 找不到，先确认 Maven 加载成功，而不是怀疑代码。"
+    },
+    {
+      "title": "创建 AiConfig",
+      "say": "在 config 包建 AiConfig，装配两个 ChatClient 和 SessionService。",
+      "stage": "第 1 幕 · 装记忆",
+      "code": "package dev.dongshou.springai.config;\n\nimport java.io.IOException;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.ai.session.DefaultSessionService;\nimport org.springframework.ai.session.InMemorySessionRepository;\nimport org.springframework.ai.session.SessionService;\nimport org.springframework.ai.session.advisor.SessionAdvisors;\nimport org.springframework.beans.factory.annotation.Qualifier;\nimport org.springframework.beans.factory.annotation.Value;\nimport org.springframework.context.annotation.Bean;\nimport org.springframework.context.annotation.Configuration;\nimport org.springframework.core.io.Resource;\n\n@Configuration\npublic class AiConfig {\n\n    @Bean\n    public ChatClient baseChatClient(ChatClient.Builder builder,\n                                     @Value(\"classpath:prompts/system.md\") Resource persona) throws IOException {\n        return builder.defaultSystem(persona).build();\n    }\n\n    @Bean\n    public ChatClient assistantChatClient(@Qualifier(\"baseChatClient\") ChatClient base,\n                                          SessionService sessionService) {\n        return base.mutate()\n                .defaultAdvisors(SessionAdvisors.builder(sessionService).build())\n                .build();\n    }\n\n    @Bean\n    public SessionService sessionService() {\n        return DefaultSessionService.builder()\n                .sessionRepository(InMemorySessionRepository.builder().build())\n                .build();\n    }\n}",
+      "check": "有三个 @Bean：baseChatClient / assistantChatClient / sessionService",
+      "find": [
+        "AiConfig",
+        "SessionService",
+        "Bean",
+        "配置"
+      ],
+      "detail": "## 两个 ChatClient 的分工\n\n- `baseChatClient`：只带人设，给结构化输出/RAG 用；\n- `assistantChatClient`：人设 + Session 记忆，给聊天用。\n\n分开是为了避免「记忆污染结构化输出」。"
+    },
+    {
+      "title": "替换 ChatService",
+      "say": "把 ChatService 换成注入 assistantChatClient 的版本，聊天时带 sessionId。",
+      "stage": "第 2 幕 · 用记忆",
+      "code": "package dev.dongshou.springai.chat;\n\nimport java.util.UUID;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.ai.session.advisor.SessionAdvisors;\nimport org.springframework.beans.factory.annotation.Qualifier;\nimport org.springframework.stereotype.Service;\n\nimport reactor.core.publisher.Flux;\n\n@Service\npublic class ChatService {\n\n    private final ChatClient assistant;\n\n    public ChatService(@Qualifier(\"assistantChatClient\") ChatClient assistant) {\n        this.assistant = assistant;\n    }\n\n    public String chat(String rawSessionId, String message) {\n        return assistant.prompt()\n                .user(message)\n                .advisors(SessionAdvisors.session(sessionId(rawSessionId)))\n                .call()\n                .content();\n    }\n\n    public Flux<String> stream(String rawSessionId, String message) {\n        return assistant.prompt()\n                .user(message)\n                .advisors(SessionAdvisors.session(sessionId(rawSessionId)))\n                .stream()\n                .content();\n    }\n\n    public static String sessionId(String raw) {\n        return raw == null || raw.isBlank() ? UUID.randomUUID().toString() : raw.strip();\n    }\n}\n",
+      "check": "注入的是 @Qualifier(\"assistantChatClient\") ChatClient；调用时有 SessionAdvisors.session(...)",
+      "find": [
+        "ChatService",
+        "SessionAdvisors",
+        "sessionId",
+        "服务"
+      ],
+      "detail": "## 为什么每次都要传 sessionId\n\n框架不提供默认会话，否则不同用户会悄悄共用历史。\n\n本项目没传就生成 UUID；传了就用你的。生产里应该从登录态推导，而不是信任前端。"
+    },
+    {
+      "title": "更新 ChatController",
+      "say": "把 ChatController 换成带 sessionId 的版本。",
+      "stage": "第 2 幕 · 用记忆",
+      "code": "package dev.dongshou.springai.chat;\n\nimport java.time.Duration;\nimport java.util.Map;\n\nimport org.springframework.http.MediaType;\nimport org.springframework.http.codec.ServerSentEvent;\nimport org.springframework.validation.annotation.Validated;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PostMapping;\nimport org.springframework.web.bind.annotation.RequestBody;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport jakarta.validation.Valid;\nimport reactor.core.publisher.Flux;\n\n@RestController\n@RequestMapping(\"/api\")\n@Validated\npublic class ChatController {\n\n    private final ChatService chatService;\n\n    public ChatController(ChatService chatService) {\n        this.chatService = chatService;\n    }\n\n    @PostMapping(\"/chat\")\n    public Map<String, String> chat(@RequestBody @Valid ChatRequest request) {\n        String sessionId = ChatService.sessionId(request.sessionId());\n        return Map.of(\"answer\", chatService.chat(sessionId, request.message()), \"sessionId\", sessionId);\n    }\n\n    @PostMapping(value = \"/chat/stream\", produces = MediaType.TEXT_EVENT_STREAM_VALUE)\n    public Flux<ServerSentEvent<String>> stream(@RequestBody @Valid ChatRequest request) {\n        String sessionId = ChatService.sessionId(request.sessionId());\n        Flux<ServerSentEvent<String>> meta = Flux.just(event(\"meta\",\n                \"{\\\"sessionId\\\":\\\"\" + sessionId + \"\\\"}\"));\n        Flux<ServerSentEvent<String>> deltas = chatService.stream(sessionId, request.message())\n                .map(token -> event(\"delta\", token));\n        Flux<ServerSentEvent<String>> done = Flux.just(event(\"done\", \"\"));\n        return Flux.concat(meta, deltas, done).timeout(Duration.ofSeconds(120));\n    }\n\n    @GetMapping(\"/health\")\n    public Map<String, String> health() {\n        return Map.of(\"status\", \"UP\", \"app\", \"spring-ai-idea\");\n    }\n\n    private ServerSentEvent<String> event(String name, String data) {\n        return ServerSentEvent.<String>builder().event(name).data(data).build();\n    }\n}\n",
+      "check": "/api/chat 返回 sessionId；/api/chat/stream 的 meta 里有 sessionId",
+      "find": [
+        "ChatController",
+        "sessionId",
+        "meta",
+        "控制器"
+      ],
+      "detail": "## 返回 sessionId 的意义\n\n前端拿到后存 localStorage，下一轮带回来。课程页面可以在刷新后继续同一段对话。\n\n本次先不写前端，直接用 curl 传 sessionId 验证。"
+    },
+    {
+      "title": "读代码：记忆是在哪一层拼进去的",
+      "say": "打开 AiConfig 看 assistantChatClient，再看 ChatService 的 advisors。",
+      "stage": "第 2 幕 · 用记忆",
+      "copy": "open -a \"IntelliJ IDEA\" ~/Documents/AI/dongshou/spring-ai-idea/src/main/java/dev/dongshou/springai/config/AiConfig.java",
+      "check": "能指出 defaultAdvisors 和 advisors(sessionId) 两处，并说出区别",
+      "find": [
+        "assistantChatClient",
+        "SessionAdvisors",
+        "记忆"
+      ],
+      "detail": "## 装配时挂一次\n\n```java\n@Bean\npublic ChatClient assistantChatClient(ChatClient base, SessionService sessions) {\n    return base.mutate()\n            .defaultAdvisors(SessionAdvisors.builder(sessions).build())\n            .build();\n}\n```\n\n`defaultAdvisors` 是「所有调用都走这条链」，负责读历史、写历史。\n\n## 调用时指定会话\n\n```java\nassistant.prompt()\n        .user(message)\n        .advisors(SessionAdvisors.session(sessionId))\n        .call()\n        .content();\n```\n\n同一次调用里指定 sessionId，框架才知道读哪段历史、写回哪段。\n\n## 为什么拆成两个 ChatClient\n\n`baseChatClient` 不带记忆，给结构化输出/RAG 用；`assistantChatClient` 带记忆，给聊天用。\n记忆不该污染一次性任务。"
+    },
+    {
+      "title": "重启项目",
+      "say": "停止再运行启动类，让新的 Bean 生效。",
+      "stage": "第 2 幕 · 用记忆",
+      "check": "启动成功，没有 Bean 冲突/循环依赖",
+      "find": [
+        "Run",
+        "Started",
+        "运行"
+      ],
+      "detail": "## 可能遇到的错\n\n`required a single bean, but 2 were found`：两个 ChatClient Bean 需要 `@Qualifier`。\n\n本项目在 ChatService 里已经加了 `@Qualifier(\"assistantChatClient\")`。"
+    },
+    {
+      "title": "两轮对话",
+      "say": "先报名字，再用同一个 sessionId 问名字。",
+      "stage": "第 2 幕 · 用记忆",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"请记住：我叫小明，在学 Spring AI。只回复：好的，已记住。\",\"sessionId\":\"demo-memory\"}'\n\ncurl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"根据上一轮对话，我叫什么？只回答名字。\",\"sessionId\":\"demo-memory\"}'",
+      "output": "{\"answer\":\"好的，已记住。\",\"sessionId\":\"demo-memory\"}\n{\"answer\":\"小明\",\"sessionId\":\"demo-memory\"}",
+      "check": "第二轮回答包含「小明」",
+      "find": [
+        "Terminal",
+        "demo-memory",
+        "小明"
+      ],
+      "celebrate": "🎉 它记住你了。注意：这不是模型变聪明，是你把同一段历史又带回去了。",
+      "detail": "## 记忆的真相\n\n第二轮请求带上同一个 sessionId，SessionAdvisors 从 SessionService 读出第一轮消息，拼进本轮 Prompt。\n\n历史存在内存里，重启就没了；生产要换 JDBC/Redis 存储。"
+    },
+    {
+      "title": "换个 session 试试",
+      "say": "把 sessionId 改成 demo-memory-2，再问同一个问题。",
+      "stage": "第 2 幕 · 用记忆",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"根据上一轮对话，我叫什么？只回答名字。\",\"sessionId\":\"demo-memory-2\"}'",
+      "output": "{\"answer\":\"我不知道你叫什么...\",\"sessionId\":\"demo-memory-2\"}",
+      "check": "回答表示不知道，或反问你",
+      "find": [
+        "Terminal",
+        "demo-memory-2",
+        "终端"
+      ],
+      "detail": "## 会话隔离\n\nsessionId 是唯一的隔离键。换 key 就是换会话。\n\n多用户应用里，sessionId 必须按用户/会话生成，不能写死一个全局值。"
+    },
+    {
+      "title": "收束",
+      "say": "下一门课给它一双手：查进度、做计算。",
+      "stage": "第 3 幕 · 收束",
+      "check": "能说出 SessionAdvisors 和 sessionId 各做什么",
+      "find": [
+        "SessionAdvisors",
+        "sessionId",
+        "记忆"
+      ],
+      "celebrate": "🎉 第三关过了。你已经会做多轮记忆，也理解了它的成本：历史越长，prompt 越贵。",
+      "detail": "## 练习\n\n把两轮改成五轮，观察 token 增长；再把 Session 默认窗口限制到 4 条消息，看看它什么时候开始忘事。"
+    }
+  ]
+}

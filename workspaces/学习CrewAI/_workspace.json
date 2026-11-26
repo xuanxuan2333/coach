@@ -1,0 +1,7 @@
+{
+  "name": "学习 CrewAI",
+  "emoji": "🤖",
+  "desc": "从单 Agent 到三人小组，跑出一份可验收的竞品周报 · 配套 ai-agent-crewai",
+  "order": 6,
+  "category": "AI 与大模型"
+}

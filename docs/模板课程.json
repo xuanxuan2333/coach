@@ -1,0 +1,74 @@
+{
+  "format_version": 2,
+  "id": "example-course-id",
+  "title": "软件名：这节课完成什么",
+  "subtitle": "5 步 · 约 5 分钟",
+  "level": "入门",
+  "minutes": 5,
+  "intro": "一两句话：学完能做什么。",
+  "goals": [
+    "学完会做的第一件事",
+    "学完会做的第二件事"
+  ],
+  "prereq": [
+    "开始前要准备好的东西"
+  ],
+  "resources": [
+    {
+      "title": "官方文档",
+      "url": "https://example.com"
+    }
+  ],
+  "tags": [
+    "标签一",
+    "标签二"
+  ],
+  "language": "zh",
+  "author": "ai-agent:软件名",
+  "updated_at": "2026-11-23",
+  "app": {
+    "name": "软件名",
+    "match": [
+      "软件名小写"
+    ]
+  },
+  "steps": [
+    {
+      "title": "第一步做什么",
+      "say": "点 **某个按钮**（Some Button），说清楚点哪里、按什么键。",
+      "find": [
+        "Some Button",
+        "某个按钮"
+      ],
+      "tip": "快捷键、坑、经验写这里。",
+      "check": "做完应该看到什么",
+      "warn": "如果这一步有风险（删除/付费/不可撤销），写在这里；没有就删掉这个字段",
+      "media": [
+        {
+          "type": "image",
+          "src": "assets/示意图.png",
+          "caption": "把图片放进 assets/ 后改这里的 src（没有就删掉 media）"
+        }
+      ],
+      "stage": "第 1 幕 · 搭骨架",
+      "detail": "## 这个操作为什么重要\n- 场景一：……\n- 场景二：……\n## 背后的原理\n用 `-` 列表和 **加粗** 都行。",
+      "celebrate": "🎉 你已经完成第一步，后面的都会顺起来。"
+    },
+    {
+      "title": "第二步做什么",
+      "say": "把一串命令写进 copy，浮窗里就会带一个「复制」按钮。",
+      "copy": "echo hello",
+      "check": "终端里打印出 hello",
+      "output": "hello",
+      "stage": "第 2 幕 · 上颜色"
+    },
+    {
+      "title": "第三步做什么",
+      "say": "多行代码或者要发给 AI 的提示词，用 code。",
+      "code": "第一行\n第二行",
+      "tip": "纯讲解步骤可以没有 find，但整节课最多 1~2 步。",
+      "stage": "第 3 幕 · 收尾"
+    }
+  ],
+  "pitch": "我们要做一个「会跟着鼠标转的小球」，最后打包成能发给朋友的样子。听起来像游戏，其实只有 5 步，你会顺手学会最常用的几个操作。"
+}
