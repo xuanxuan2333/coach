@@ -964,7 +964,9 @@ class CoachApp:
         self.sub_lbl.configure(
             text=f"{ws.name} · 第 {self.step_index + 1}/{course.count} 步 · {percent}%")
         stage = f" · {step.stage}" if step.stage else ""
-        self.step_no.configure(text=f"第 {self.step_index + 1} 步 / 共 {course.count} 步{stage}")
+        mark = " · ✍️ 练习" if step.exercise else ""
+        self.step_no.configure(
+            text=f"第 {self.step_index + 1} 步 / 共 {course.count} 步{stage}{mark}")
 
         if self.step_index == 0 and course.pitch:
             self.pitch_lbl.configure(text=course.pitch)
@@ -978,9 +980,15 @@ class CoachApp:
         self._render_files(step)
         self.tip_lbl.configure(text=f"提示 · {step.tip}" if step.tip else "")
         if step.detail:
+            self._detail_base = "看参考答案 ▸" if step.exercise else "详解 · 为什么这么做 ▸"
+            self._detail_open = "收起参考答案 ▾" if step.exercise else "收起详解 ▾"
+            self.detail_btn.configure(text=self._detail_base)
             if not self.detail_btn.winfo_ismapped():
                 self.detail_btn.pack(fill="x", padx=11, pady=(0, 2), before=self.tip_lbl)
         else:
+            self._detail_base = "详解 · 为什么这么做 ▸"
+            self._detail_open = "收起详解 ▾"
+            self.detail_btn.configure(text=self._detail_base)
             self.detail_btn.pack_forget()
         self.warn_lbl.pack_forget()
         self.check_lbl.pack_forget()
@@ -1374,7 +1382,8 @@ class CoachApp:
             except tk.TclError:
                 pass
         try:
-            self.detail_btn.configure(text="详解 · 为什么这么做 ▸")
+            self.detail_btn.configure(
+                text=getattr(self, "_detail_base", "详解 · 为什么这么做 ▸"))
         except tk.TclError:
             pass
 
@@ -1505,7 +1514,8 @@ class CoachApp:
         self._detail_win = win
         self._detail_key = key
         try:
-            self.detail_btn.configure(text="收起详解 ▾")
+            self.detail_btn.configure(
+                text=getattr(self, "_detail_open", "收起详解 ▾"))
         except tk.TclError:
             pass
 

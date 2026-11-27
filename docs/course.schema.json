@@ -268,6 +268,10 @@
           "diff": {
             "type": "boolean",
             "description": "把 code 当 diff 渲染：以 + 开头的行是新增（绿色高亮），- 开头是删除（红色），其余为上下文；「复制」只复制 + 行（去掉 + 号）。"
+          },
+          "exercise": {
+            "type": "boolean",
+            "description": "练习步：say 出题（目标 + 验收），check 写自检标准，detail 放参考答案；浮窗显示「✍️ 练习」和「看参考答案」按钮，答案默认收起。"
           }
         }
       }

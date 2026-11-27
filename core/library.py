@@ -61,6 +61,7 @@ class Step:
     scaffold: str = ""
     code: str = ""
     diff: bool = False        # code 按 diff 渲染：+ 新增 / - 删除
+    exercise: bool = False    # 练习步：先自己做，再看参考答案
     output: str = ""        # 执行命令后应该看到的输出，用来核对结果
     point: tuple[float, float] | None = None
     media: list[Media] = field(default_factory=list)
@@ -253,6 +254,7 @@ def parse_step(raw: dict, where: str) -> Step:
         scaffold=_as_str(raw.get("scaffold"), where, "scaffold"),
         code=_as_str(raw.get("code"), where, "code"),
         diff=_as_bool(raw.get("diff"), where, "diff"),
+        exercise=_as_bool(raw.get("exercise"), where, "exercise"),
         output=_as_str(raw.get("output"), where, "output"),
         point=point,
         media=media,

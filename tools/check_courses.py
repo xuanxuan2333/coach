@@ -332,6 +332,12 @@ def _check_step(raw: Any, where: str, report: Report, base_dir: Path | None = No
             line.startswith("+") for line in texts["code"].splitlines()):
         report.warn(where, "diff 为 true，但 code 里没有以 + 开头的新增行")
 
+    if raw.get("exercise") is True:
+        if not texts.get("detail"):
+            report.warn(where, "练习步没有 detail（参考答案）：用户做完没法对照")
+        if not texts.get("check"):
+            report.warn(where, "练习步没有 check（验收标准）：用户不知道自己算不算做对")
+
     if base_dir is not None and texts.get("scaffold"):
         target = (base_dir / texts["scaffold"]).resolve()
         if not target.exists():
