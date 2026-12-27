@@ -104,6 +104,30 @@ class GenSectionTest(unittest.TestCase):
         finally:
             gen_section.notes.NOTES_PATH = orig
 
+    def test_patch_inserts_after_current_step(self) -> None:
+        run_gen("--todo", "测试课：写个会数数的脚本")
+        code, payload = run_gen("--patch", "--at", "2",
+                                "--note", "range 的第三个参数没看懂，想多练")
+        self.assertEqual(code, 0, payload)
+        self.assertEqual(payload["added"], 2)
+        course_file = next(f for f in MODULE.glob("*.json")
+                           if not f.name.startswith("_"))
+        data = json.loads(course_file.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["steps"]), 5)  # 3 步 + 插 2 步
+        self.assertTrue(data["steps"][2]["title"].startswith("补"), data["steps"][2])
+        # 练习步是插入的第 2 步
+        self.assertTrue(data["steps"][3].get("exercise"))
+        ver = (MODULE / f"verification-{COURSE}.md").read_text(encoding="utf-8")
+        self.assertIn("补课", ver)
+
+    def test_patch_prompt_includes_note_and_current_step(self) -> None:
+        from tools import gen_section
+        prompt = gen_section.build_patch_prompt(
+            "Redis 高级", "缓存一致性", "先改 DB 再删缓存", "删缓存失败怎么办？")
+        self.assertIn("删缓存失败怎么办？", prompt)
+        self.assertIn("缓存一致性", prompt)
+        self.assertIn("《Redis 高级》", prompt)
+
     def test_bad_course_id_fails_cleanly(self) -> None:
         code, payload = run_gen("--course", "bad/id!")
         self.assertNotEqual(code, 0)

@@ -93,6 +93,7 @@ class CoachApp:
         self._ai_history: list[dict] = []
         self._ai_busy = False
         self._gen_busy = False
+        self._patch_busy = False
         self._ai_shot_var = tk.BooleanVar(value=True)
 
         self._hotkey_flag = False
@@ -1500,6 +1501,64 @@ class CoachApp:
             self._fill_home()
             self.home_status.configure(text=f"生成失败：{payload.get('error', '')}", fg=WARN)
 
+    def _start_patch(self, cur, note_text: str) -> None:
+        """学员在课程里记了一笔：让 AI 当场补课，插到当前步后面。"""
+        if self._patch_busy:
+            self.home_status.configure(text="已记下 ✓ 上一处补课还在生成，这条下次会一起参考", fg=MUTED)
+            return
+        try:
+            ai.api_key()
+        except ai.AIError as exc:
+            self.home_status.configure(text=f"已记下 ✓ 补课跳过：{exc}", fg=WARN)
+            return
+        ws, course, _step = cur
+        self._patch_busy = True
+        self.home_status.configure(text="已记下 ✓ AI 正在补课（约 1 分钟），先继续往下学，好了我会说", fg=MUTED)
+        threading.Thread(target=self._patch_worker,
+                         args=(ws.name, course.id, self.step_index + 1, note_text),
+                         daemon=True).start()
+
+    def _patch_worker(self, ws_name: str, course_id: str, at: int, note_text: str) -> None:
+        cmd = [sys.executable, str(BASE / "tools" / "gen_section.py"), "--patch",
+               "--into", ws_name, "--course", course_id, "--at", str(at), "--note", note_text]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            out = (r.stdout or "").strip()
+            try:
+                payload = json.loads(out)
+                if not isinstance(payload, dict):
+                    payload = {"ok": False, "error": out[:300] or f"退出码 {r.returncode}"}
+            except json.JSONDecodeError:
+                payload = {"ok": False, "error": (r.stderr or out)[:300] or f"退出码 {r.returncode}"}
+        except subprocess.TimeoutExpired:
+            payload = {"ok": False, "error": "补课超时（>10 分钟），稍后再记一条试试"}
+        except OSError as exc:
+            payload = {"ok": False, "error": f"起不了生成进程：{exc}"}
+        self.q.put(("patch", 0, payload))
+
+    def _patch_finish(self, payload: dict) -> None:
+        self._patch_busy = False
+        cur = self._current()
+        keep = (cur[0].id, cur[1].id, self.step_index) if cur is not None else None
+        if payload.get("ok"):
+            self.reload_library()
+            if keep is not None:
+                ws_id, course_id, step_idx = keep
+                for i, w in enumerate(self.workspaces):
+                    if w.id != ws_id:
+                        continue
+                    for j, c in enumerate(w.courses):
+                        if c.id == course_id:
+                            self.ws_index = i
+                            self.show_player(j, step=min(step_idx, c.count - 1))
+                            break
+                    break
+            self.home_status.configure(
+                text=f"✓ {payload.get('msg', '补课完成')} —— 点「下一步」接着学", fg=GREEN)
+        else:
+            self.home_status.configure(
+                text=f"补课失败：{payload.get('error', '')}（笔记已记下，下次生成会参考）", fg=WARN)
+
     def _plan_card(self, parent) -> None:
         kind, stage, item, ws, course = self._plan_next()
         card = tk.Frame(parent, bg=CARD)
@@ -1690,6 +1749,15 @@ class CoachApp:
         entry.pack(fill="x", padx=18, pady=(0, 4))
         entry.focus_set()
 
+        patch_var = tk.BooleanVar(value=True)
+        if cur is not None:
+            cb = tk.Checkbutton(win, text="🤖 让 AI 现场调整课程：在当前这一步后面补讲+练习（约 1 分钟）",
+                                variable=patch_var, bg=BG, fg=MUTED, selectcolor=CARD,
+                                activebackground=BG, activeforeground=TEXT,
+                                font=self.f_tiny, anchor="w", justify="left",
+                                wraplength=370)
+            cb.pack(fill="x", padx=18, pady=(0, 2))
+
         recent = notes.read(max_chars=1200)
         if recent:
             tk.Label(win, text="最近的笔记", bg=BG, fg=MUTED, font=self.f_tiny,
@@ -1719,7 +1787,10 @@ class CoachApp:
                     self._note_feedback(text, "笔记")
                 win.destroy()
                 self._notes_win = None
-                self.home_status.configure(text="已记下 ✓ 下次生成课程会参考", fg=GREEN)
+                if cur is not None and patch_var.get():
+                    self._start_patch(cur, text)
+                else:
+                    self.home_status.configure(text="已记下 ✓ 下次生成课程会参考", fg=GREEN)
             except OSError as exc:
                 hint.configure(text=f"没存上：{exc}", fg=WARN)
 
@@ -2939,6 +3010,9 @@ class CoachApp:
                     continue
                 if kind == "gen_section":
                     self._gen_finish(payload)
+                    continue
+                if kind == "patch":
+                    self._patch_finish(payload)
                     continue
                 if kind == "tools":
                     if payload:

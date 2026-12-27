@@ -67,6 +67,20 @@ SYSTEM_PROMPT = (
     '"steps": [ {...} ], "rest_map": ["后续小节标题", ...]}'
 )
 
+PATCH_SYSTEM_PROMPT = (
+    "你是「陪练 Coach」的一对一老师。学员正在上课，当场提了一个问题，"
+    "你要在**他当前这一步后面**补一小段「小灶」（2~4 步）。规则：\n"
+    "1. 第一步直接回应他的疑问：把这点讲透，给一个最小可运行示例；\n"
+    "2. 中间可以补一个变体示例或原理对比，帮他真正吃透；\n"
+    "3. 最后必须给一个练习步（exercise:true）：check 写验收标准，"
+    "detail 写参考答案，2~5 分钟能做完；\n"
+    "4. 不引入和疑问无关的新知识；代码自包含、能独立编译运行，"
+    "我会在沙盒里真实运行，所以不要编 output；\n"
+    "5. 学员是 10 年经验的 Java 后端：跳过基础语法，直接讲原理和坑；\n"
+    "6. 中文文案，语气像真人老师，最后一步给一次 celebrate。\n\n"
+    "只输出 JSON，不要 markdown 代码块：{\"steps\": [ {...} ]}"
+)
+
 
 def strip_json(text: str) -> str:
     """从模型回答里挖出 JSON：容忍 ```json 围栏和前后废话。"""
@@ -231,6 +245,22 @@ def clean_steps(raw_steps: list) -> list[dict]:
     return steps
 
 
+def verify_steps(steps: list[dict], sandbox: Path) -> list[str]:
+    """沙盒实测代码步，真实输出写进 output；返回验证记录行。"""
+    log = []
+    for i, step in enumerate(steps, 1):
+        code = str(step.get("code") or "").strip()
+        if not code or step.get("diff") or step.get("exercise"):
+            continue
+        verdict, real_out = verify_code(code, sandbox)
+        log.append(f"### 第 {i} 步《{step.get('title', '')}》\n"
+                   f"- 语言：{sniff_lang(code)}\n- 结论：{verdict}\n")
+        if real_out:
+            step["output"] = real_out[:500] + ("…" if len(real_out) > 500 else "")
+            log.append(f"- 真实输出：\n```\n{step['output']}\n```\n")
+    return log
+
+
 def generate(args) -> dict:
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.course):
         return {"ok": False, "error": "课程 id 只能含字母/数字/-/_"}
@@ -290,17 +320,7 @@ def generate(args) -> dict:
     if sandbox.exists():
         shutil.rmtree(sandbox, ignore_errors=True)
     sandbox.mkdir(parents=True, exist_ok=True)
-    verify_log = []
-    for i, step in enumerate(steps, 1):
-        code = str(step.get("code") or "").strip()
-        if not code or step.get("diff") or step.get("exercise"):
-            continue
-        verdict, real_out = verify_code(code, sandbox)
-        verify_log.append(f"### 第 {i} 步《{step.get('title', '')}》\n"
-                          f"- 语言：{sniff_lang(code)}\n- 结论：{verdict}\n")
-        if real_out:
-            step["output"] = real_out[:500] + ("…" if len(real_out) > 500 else "")
-            verify_log.append(f"- 真实输出：\n```\n{step['output']}\n```\n")
+    verify_log = verify_steps(steps, sandbox)
 
     # ---- 组装课程并校验结构 ----
     if existing:
@@ -383,6 +403,113 @@ def _ensure_workspace_meta(module_dir: Path, args) -> None:
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def build_patch_prompt(course_title: str, cur_title: str, cur_say: str,
+                       note_text: str) -> str:
+    """拼「现场补课」的用户消息（纯函数，方便单测）。"""
+    return (
+        f"课程：《{course_title}》\n"
+        f"学员当前这一步：《{cur_title}》\n"
+        f"这一步的内容：{cur_say[:400]}\n\n"
+        f"学员当场提出的问题/想法：\n{note_text}\n\n"
+        f"请在他当前这一步**后面**补 2~4 步小灶。只输出 JSON。"
+    )
+
+
+def ask_patch(course_title: str, cur_title: str, cur_say: str, note_text: str,
+              max_tokens: int) -> list[dict]:
+    user = build_patch_prompt(course_title, cur_title, cur_say, note_text)
+    reply = ai.ask([{"role": "system", "content": PATCH_SYSTEM_PROMPT},
+                    {"role": "user", "content": user}],
+                   timeout=300, max_tokens=max_tokens)
+    data = json.loads(strip_json(reply))
+    if not isinstance(data, dict) or not isinstance(data.get("steps"), list):
+        raise ai.AIError("模型输出的 JSON 结构不对（缺 steps 数组）")
+    return clean_steps(data["steps"])
+
+
+MOCK_PATCH_STEPS = [
+    {"title": "补：为什么 range 不含 4", "say": "看这段代码，重点看边界。",
+     "code": "print(list(range(1, 4)))\nprint(list(range(4)))",
+     "celebrate": ""},
+    {"title": "练习：边界自查", "exercise": True,
+     "say": "写出 range(0, 5) 和 range(5) 的结果，再猜 list(range(2, 2)) 是什么。",
+     "check": "能说出左闭右开，空区间是 []",
+     "detail": "## 参考答案\n[0,1,2,3,4] 与 [0,1,2,3,4] 一样；range(2,2) 是空区间。\n\n## 为什么\n左闭右开，起点=终点就是空。"},
+]
+
+
+def patch(args) -> dict:
+    """现场补课：把 2~4 步小灶插到课程指定位置（当前步之后）。"""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.course):
+        return {"ok": False, "error": "课程 id 只能含字母/数字/-/_"}
+    if "/" in args.into or ".." in args.into:
+        return {"ok": False, "error": "模块目录名不合法"}
+    note_text = str(args.note or "").strip()
+    if not note_text:
+        return {"ok": False, "error": "缺 --note 学员的笔记内容"}
+    module_dir = REPO / "workspaces" / args.into
+    course_path, existing = load_existing(module_dir, args.course)
+    if existing is None or course_path is None:
+        return {"ok": False, "error": f"没找到课程 {args.course}（要先有课程文件）"}
+    steps = list(existing.get("steps") or [])
+    at = max(1, min(int(args.at or len(steps)), len(steps) + 1))
+    cur = steps[at - 1] if at - 1 < len(steps) else {}
+    if not steps:
+        return {"ok": False, "error": "这门课还没有步骤"}
+
+    if args.mock:
+        new_steps = [dict(s) for s in MOCK_PATCH_STEPS]
+    else:
+        new_steps = ask_patch(str(existing.get("title") or ""),
+                              str(cur.get("title") or ""),
+                              str(cur.get("say") or ""),
+                              note_text, args.max_tokens)
+    if not new_steps:
+        return {"ok": False, "error": "模型没生成补课步骤"}
+
+    sandbox = module_dir / ".gen-sandbox"
+    if sandbox.exists():
+        shutil.rmtree(sandbox, ignore_errors=True)
+    sandbox.mkdir(parents=True, exist_ok=True)
+    verify_log = verify_steps(new_steps, sandbox)
+
+    merged = list(existing.get("steps") or [])
+    merged[at:at] = new_steps
+    new_course = dict(existing)
+    new_course["steps"] = merged
+    check_file = module_dir / ".__gen-check.json"
+    check_file.write_text(json.dumps(new_course, ensure_ascii=False, indent=2),
+                          encoding="utf-8")
+    try:
+        library.parse_course(check_file)
+    except library.CourseError as exc:
+        check_file.unlink(missing_ok=True)
+        shutil.rmtree(sandbox, ignore_errors=True)
+        return {"ok": False, "error": f"补课内容没过校验：{exc}"}
+    check_file.unlink(missing_ok=True)
+
+    course_path.write_text(json.dumps(new_course, ensure_ascii=False, indent=2) + "\n",
+                           encoding="utf-8")
+    ver = module_dir / f"verification-{args.course}.md"
+    record = (f"\n## 补课 · {time.strftime('%Y-%m-%d %H:%M')} · 插在第 {at} 步之后\n"
+              f"学员当场提出：{note_text[:200]}\n\n" + "\n".join(verify_log) + "\n")
+    try:
+        with open(ver, "a", encoding="utf-8") as fh:
+            fh.write(record)
+    except OSError:
+        pass
+    shutil.rmtree(sandbox, ignore_errors=True)
+
+    titles = "、".join(str(s.get("title", "")) for s in new_steps[:2])
+    return {
+        "ok": True,
+        "course": str(course_path.relative_to(REPO)),
+        "added": len(new_steps),
+        "at": at,
+        "msg": f"已补 {len(new_steps)} 步（{titles}…）",
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成下一节课程（DeepSeek 写课 + 沙盒实测 + 落盘）")
     ap.add_argument("--todo", default="", help="主题（新建课程时给）")
@@ -393,13 +520,16 @@ def main() -> int:
     ap.add_argument("--category", default="", help="新模块的大类")
     ap.add_argument("--max-tokens", type=int, default=8000, help="模型输出上限")
     ap.add_argument("--mock", action="store_true", help="离线测试：不发网络")
+    ap.add_argument("--patch", action="store_true", help="现场补课模式：插到当前步之后")
+    ap.add_argument("--at", type=int, default=1, help="补课插入位置（0 起的步序号，插到它前面；当前步为 k 时传 k+1）")
+    ap.add_argument("--note", default="", help="学员当场提出的问题/想法")
     args = ap.parse_args()
 
     if not args.into:
         print(json.dumps({"ok": False, "error": "缺 --into 模块目录"}, ensure_ascii=False))
         return 2
     try:
-        result = generate(args)
+        result = patch(args) if args.patch else generate(args)
     except ai.AIError as exc:
         result = {"ok": False, "error": str(exc)}
     except (OSError, ValueError, json.JSONDecodeError) as exc:

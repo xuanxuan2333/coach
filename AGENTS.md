@@ -224,6 +224,11 @@ _plan_gen() 主线程：检查 key → _gen_busy=True → 卡片显示「生成�
 `--mock` 离线跑内置样例（测试用）。**教学法规则的权威来源是 skill `coach-course-author`，
 改 skill 时同步更新该工具的 `SYSTEM_PROMPT`；学员画像（10 年经验、跳过基础）也写在里面。**
 
+`--patch --at N --note "..."` 是「现场补课」模式：学员在课程里记笔记时，生成 2~4 步小灶
+插到第 N 步之后（当前步为 k 时传 k+1），练习步必带参考答案，代码同样沙盒实测。
+App 端 `_start_patch` / `_patch_worker` / `_patch_finish`：补完 reload 后**留在原课程原步骤**，
+学员点「下一步」直接进补课内容。
+
 ---
 
 ## 4. 代码地图（按主题找函数）
@@ -235,7 +240,7 @@ _plan_gen() 主线程：检查 key → _gen_busy=True → 卡片显示「生成�
 | 首页大类 / 类里的模块 | `_build_home` / `_fill_home` / `_build_spaces` / `_fill_spaces` |
 | 课程表（plan.json / 今日卡片 / 心血来潮） | `core/plan.py` / `show_plan` / `_fill_plan` / `_plan_card` / `_plan_next` / `_plan_todo_count` / `_plan_copy_todo` / `_whim` |
 | 生成今天这节 / 学员反馈记录 | `_plan_gen` / `_gen_worker` / `_gen_finish` / `_note_feedback` / `tools/gen_section.py` |
-| 随手记（📝 / ⌘N） | `open_notes` / `core/notes.py` / `_note_feedback` |
+| 随手记（📝 / ⌘N，课程里记一笔当场补课） | `open_notes` / `core/notes.py` / `_note_feedback` / `_start_patch` / `_patch_worker` / `_patch_finish` |
 | 搜索 | `open_search` / `_search_update` / `_search_open` |
 | 课程列表 / 课程详情 | `_fill_courses` / `show_course_info` |
 | 播放页布局 | `_build_player` |
@@ -409,7 +414,9 @@ DeepSeek 带图答疑、课程 JSON 格式 + schema + 校验器 + 生成提示�
 课程表（`plan.json` 驱动的「今天学什么」卡片 + 课程表页 + todo 占位一键复制生成指令 +
 「心血来潮」临时开课提示词）、
 「生成今天这节」（AI 现写本节 3~5 步 → 沙盒实测代码 → 校验 → 落盘；学员 AI 提问自动记进
-feedback，下一节生成时带着走）。
+feedback，下一节生成时带着走）、
+「随手记 + 现场补课」（📝/⌘N 记笔记；在课程里记一笔，AI 当场生成 2~4 步小灶插到当前步之后，
+补完留在原位置接着学）。
 
 还没做的（欢迎接手）：
 
