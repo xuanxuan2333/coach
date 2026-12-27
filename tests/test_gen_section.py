@@ -1,0 +1,88 @@
+"""tools/gen_section.py 的离线测试（--mock，不发网络）。"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+MODULE = REPO / "workspaces" / "单元测试生成模块"
+COURSE = "ut-gen-course"
+
+
+def run_gen(*extra: str) -> tuple[int, dict]:
+    cmd = [sys.executable, str(REPO / "tools" / "gen_section.py"),
+           "--mock", "--into", MODULE.name, "--course", COURSE,
+           "--emoji", "🧪", "--category", "编程基础", *extra]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    try:
+        payload = json.loads(r.stdout.strip())
+    except json.JSONDecodeError:
+        payload = {"ok": False, "error": r.stdout + r.stderr}
+    return r.returncode, payload
+
+
+class GenSectionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        shutil.rmtree(MODULE, ignore_errors=True)
+
+    def tearDown(self) -> None:
+        shutil.rmtree(MODULE, ignore_errors=True)
+
+    def test_mock_generates_valid_course(self) -> None:
+        code, payload = run_gen("--todo", "测试课：写个会数数的脚本")
+        self.assertEqual(code, 0, payload)
+        self.assertTrue(payload["ok"], payload)
+        self.assertEqual(payload["added"], 3)
+
+        course_file = next(f for f in MODULE.glob("*.json")
+                           if not f.name.startswith("_"))
+        # 结构能被 library 解析
+        from core import library
+        course = library.parse_course(course_file)
+        self.assertEqual(course.id, COURSE)
+        self.assertEqual(course.count, 3)
+
+        # 代码真的跑过：真实输出写进了 output
+        data = json.loads(course_file.read_text(encoding="utf-8"))
+        code_step = next(s for s in data["steps"] if s.get("code") and not s.get("exercise"))
+        self.assertIn("你好，陪练", code_step.get("output", ""))
+
+        # 模块元数据 / 课程地图 / 验证记录
+        self.assertTrue((MODULE / "_workspace.json").exists())
+        meta = json.loads((MODULE / "_workspace.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["category"], "编程基础")
+        self.assertTrue((MODULE / f"{COURSE}.map.md").exists())
+        ver = (MODULE / f"verification-{COURSE}.md").read_text(encoding="utf-8")
+        self.assertIn("运行成功", ver)
+
+    def test_second_section_appends(self) -> None:
+        run_gen("--todo", "测试课：写个会数数的脚本")
+        code, payload = run_gen("--todo", "测试课：写个会数数的脚本")
+        self.assertEqual(code, 0, payload)
+        self.assertEqual(payload["added"], 3)
+        course_file = next(f for f in MODULE.glob("*.json")
+                           if not f.name.startswith("_"))
+        data = json.loads(course_file.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["steps"]), 6)  # 第一节 3 步 + 第二节 3 步
+
+    def test_feedback_file_is_read(self) -> None:
+        fb = MODULE / "feedback" / f"{COURSE}.md"
+        fb.parent.mkdir(parents=True)
+        fb.write_text("## 2026-01-01 12:00 · 第 1 步\nrange 没看懂第三个参数\n",
+                      encoding="utf-8")
+        code, payload = run_gen("--todo", "测试课：写个会数数的脚本")
+        self.assertEqual(code, 0, payload)  # 能带上反馈生成，不报错
+
+    def test_bad_course_id_fails_cleanly(self) -> None:
+        code, payload = run_gen("--course", "bad/id!")
+        self.assertNotEqual(code, 0)
+        self.assertFalse(payload.get("ok"))
+
+
+if __name__ == "__main__":
+    unittest.main()

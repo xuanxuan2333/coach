@@ -85,7 +85,8 @@ def to_data_uri(png_path: Path, max_width: int = 1280) -> str:
     return "data:image/png;base64," + base64.b64encode(data).decode()
 
 
-def ask(messages: list[dict], image: str | None = None, timeout: float = 120) -> str:
+def ask(messages: list[dict], image: str | None = None, timeout: float = 120,
+        max_tokens: int = 1200) -> str:
     """messages: [{"role": "...", "content": "..."}]，最后一条是用户问题。
 
     image: to_data_uri() 的结果；有图就拼到用户那条消息里。
@@ -108,7 +109,7 @@ def ask(messages: list[dict], image: str | None = None, timeout: float = 120) ->
     body = {
         "model": model,
         "messages": payload_messages,
-        "max_tokens": 1200,
+        "max_tokens": max_tokens,
         "temperature": 0.3,
         "reasoning_effort": "low",
     }

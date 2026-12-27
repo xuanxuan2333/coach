@@ -33,6 +33,7 @@ python3 scripts/smoke_ui.py         # UI 冒烟：把所有课程每一步渲染
 | `core/plan.py` | ~55 | 课程表（`plan.json`）：阶段/条目/目标/每日分钟数 |
 | `core/ai.py` | ~140 | DeepSeek key 查找、带图请求 |
 | `tools/check_courses.py` | ~750 | 课程文件批量校验（独立，不 import 项目代码） |
+| `tools/gen_section.py` | ~330 | 「生成今天这节」：DeepSeek 写本节 → 沙盒实测代码 → 校验 → 落盘 |
 
 ---
 
@@ -116,12 +117,16 @@ coach/
 │   ├── ocr.m / front.m       # Objective-C 源码（编译产物在 bin/）
 │   ├── hotkey.m              # 全局快捷键 ⌃⌥⌘H（Carbon，编译产物 bin/hotkey）
 │   ├── check_courses.py      # 独立校验器
+│   ├── gen_section.py        # 「生成今天这节」（--mock 离线测试）
 │   ├── new_workspace.py      # 建模块目录
 │   ├── install_skill.py      # 装 skill 到 ~/.dsh/skills
 │   ├── mkicon.m              # 生成 App 图标
 │   └── mkdemo.m              # 生成示例配图 / GIF
 ├── workspaces/               # 课程内容（数据）
 │   └── _categories.json      # 大类定义（可选）
+│       <模块>/feedback/<课程id>.md     # 学员提问自动记录，生成下一节时带着走
+│       <模块>/<课程id>.map.md          # 课程地图（已学小节 + 待生成）
+│       <模块>/verification-<课程id>.md # 生成时代码实测记录
 ├── docs/                     # 课程格式、schema、生成提示词、模板
 │   └── agent/                # 给 agent 的 10 份阶段文档（skill references 的源）
 ├── skills/coach-course-author/  # DSH skill：SKILL.md（自包含总纲）+ references 软链
@@ -201,6 +206,21 @@ _ai_send() 主线程
 key 查找顺序：`DEEPSEEK_API_KEY` → `coach/config.json` → 桌面 `deepseek code` 文件。
 **永远不要把 key 打进日志、异常信息或提交里。**
 
+### 3.6 「生成今天这节」（AI 现写课程）
+
+```
+_plan_gen() 主线程：检查 key → _gen_busy=True → 卡片显示「生成中…」
+  └─ _gen_worker() 线程：subprocess 跑 tools/gen_section.py --todo ... --into ... --course ...
+  └─ q.put(("gen_section", 0, payload))
+  └─ _poll：_gen_finish() → reload_library()（重扫课程）→ 首页状态栏报结果
+```
+
+`gen_section.py` 内部：读课程地图（`<course>.map.md`）+ 学员反馈（`feedback/<course>.md`）
+→ DeepSeek 生成本节 steps → 每个代码步在 `.gen-sandbox` 里编译/运行，真实输出写进 `output`
+→ `library.parse_course` 校验 → 落盘 + 写 `verification-<course>.md` + 更新课程地图。
+`--mock` 离线跑内置样例（测试用）。**教学法规则的权威来源是 skill `coach-course-author`，
+改 skill 时同步更新该工具的 `SYSTEM_PROMPT`。**
+
 ---
 
 ## 4. 代码地图（按主题找函数）
@@ -211,6 +231,7 @@ key 查找顺序：`DEEPSEEK_API_KEY` → `coach/config.json` → 桌面 `deepse
 | 按钮样式 | `_btn()` |
 | 首页大类 / 类里的模块 | `_build_home` / `_fill_home` / `_build_spaces` / `_fill_spaces` |
 | 课程表（plan.json / 今日卡片 / 心血来潮） | `core/plan.py` / `show_plan` / `_fill_plan` / `_plan_card` / `_plan_next` / `_plan_todo_count` / `_plan_copy_todo` / `_whim` |
+| 生成今天这节 / 学员反馈记录 | `_plan_gen` / `_gen_worker` / `_gen_finish` / `_note_feedback` / `tools/gen_section.py` |
 | 搜索 | `open_search` / `_search_update` / `_search_open` |
 | 课程列表 / 课程详情 | `_fill_courses` / `show_course_info` |
 | 播放页布局 | `_build_player` |
@@ -382,11 +403,13 @@ DeepSeek 带图答疑、课程 JSON 格式 + schema + 校验器 + 生成提示�
 学习进度（`.progress.json`，含完成百分比、关窗保存、下次续学）、步骤 `output`「应该看到」区域、
 一键生成「给 AI 的上下文」（⌘B，复制到剪贴板）、
 课程表（`plan.json` 驱动的「今天学什么」卡片 + 课程表页 + todo 占位一键复制生成指令 +
-「心血来潮」临时开课提示词）。
+「心血来潮」临时开课提示词）、
+「生成今天这节」（AI 现写本节 3~5 步 → 沙盒实测代码 → 校验 → 落盘；学员 AI 提问自动记进
+feedback，下一节生成时带着走）。
 
 还没做的（欢迎接手）：
 
-- 在 App 里直接生成课程并落盘（AI 生成 → 校验 → 写文件 → 刷新）；
+- 在 App 里自由输入主题生成任意课程（现在只覆盖课程表 todo；「心血来潮」还是复制提示词）；
 - 步骤完成校验（点完「下一步」自动截图对比，判断有没有做成）；
 - 录屏 → OCR → 自动生成课程；
 - 多显示器 / Windows 支持；

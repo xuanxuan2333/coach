@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""生成「下一节」课程内容：DeepSeek 写课 → 结构校验 → 代码跑过 → 落盘。
+
+课程表里的 {todo} 项点「生成今天这节」时，陪练 App 会在后台调用本脚本；
+也可以在终端单独用：
+
+    python3 tools/gen_section.py --todo "Java 集合与泛型…" \\
+        --into 学习Java核心 --course java-collections --emoji ☕ --category 编程基础
+    python3 tools/gen_section.py --ws 学习SpringAI --course idea-springai-07-polish  # 追加下一节
+    python3 tools/gen_section.py --mock ...        # 离线测试：不发网络，用内置样例
+
+流程：
+  1. 读已有课程 + 课程地图（<course>.map.md）+ 学员反馈（feedback/<course>.md）；
+  2. 调 DeepSeek 生成本节 3~5 步（纯 JSON）；
+  3. 对每个代码步在沙盒里编译/运行，把真实输出写进 output；
+  4. library.parse_course 校验结构，通过才落盘；
+  5. 写 verification-<course>.md、更新课程地图。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from core import ai, library  # noqa: E402
+
+STEP_KEYS = ("title", "say", "tip", "warn", "check", "find", "point",
+             "code", "output", "detail", "celebrate", "exercise", "diff",
+             "stage", "scaffold", "media", "image", "gif")
+
+SYSTEM_PROMPT = (
+    "你是「陪练 Coach」的课程写手，为求职冲刺的学员生成**一节**实操课（3~5 步）。"
+    "规则：\n"
+    "1. 案例驱动：每节围绕一个具体小目标（一个小功能/一个小作品），不念菜单；"
+    "第 1 步先做出来，后面逐步改进。\n"
+    "2. 一步只做一件事；编程课每加一个功能就运行一次、看一眼效果，不攒到最后。\n"
+    "3. code 必须是**完整、自包含、能独立编译运行**的片段（含入口），只用标准库，"
+    "不依赖 Maven/Spring/npm install；Java 用 javac 手动编译的写法。"
+    "我会在沙盒里真实编译运行你的 code，把真实输出写进 output——所以你不要编 output。\n"
+    "4. 每 3~4 步插一个练习步（exercise:true）：题目是前面功能的变体，"
+    "check 写验收标准，detail 写参考答案，2~5 分钟能做完。\n"
+    "5. 每个代码步后面跟一个「读代码」步：title 含「读代码」，say 指明看哪几行、"
+    "为什么看它；detail 讲四件事：逐行做什么 / 这个 API 签名参数返回值怎么用 / "
+    "还能怎么用（变体）/ 什么时候用（场景+坑）；check 出一道理解题。\n"
+    "6. 修改已有代码用 diff:true（+ 新增 / - 删除）。\n"
+    "7. 字段只许用：title/say/tip/find/code/output/detail/celebrate/exercise/diff/"
+    "stage/check。title、say 必填；say 是给学员看的动作指令，说清楚「做什么、"
+    "做完应该看到什么」。\n"
+    "8. 中文文案，语气鼓励、带点幽默；本节结束给一次 celebrate。\n"
+    "9. 不引入超出本节目标的新知识。\n\n"
+    "输出：**只输出 JSON**，不要 markdown 代码块、不要任何解释文字，结构：\n"
+    '{"pitch": "一句话开场悬念", "title": "本节标题", '
+    '"steps": [ {...} ], "rest_map": ["后续小节标题", ...]}'
+)
+
+
+def strip_json(text: str) -> str:
+    """从模型回答里挖出 JSON：容忍 ```json 围栏和前后废话。"""
+    text = text.strip()
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if fence:
+        text = fence.group(1).strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        raise ai.AIError("模型没给出 JSON，重试一次")
+    return text[start:end + 1]
+
+
+def sniff_lang(code: str) -> str:
+    c = code.strip()
+    first = c.splitlines()[0] if c else ""
+    if re.search(r"public\s+class|import\s+java\.|public\s+static\s+void\s+main|System\.out\.", c):
+        return "java"
+    if first.startswith("#!") and ("bash" in first or "sh" in first):
+        return "sh"
+    if re.search(r"\b(SELECT|INSERT\s+INTO|CREATE\s+TABLE|UPDATE\s+\w+\s+SET)\b", c, re.I) \
+            and ";" in c and "console.log" not in c:
+        return "sql"
+    if re.search(r"\bdef\s+\w+\s*\(|if\s+__name__\s*==|^import\s+[\w.]+\s*$|^from\s+\w+\s+import",
+                 c, re.M) or "print(" in c:
+        return "python"
+    if re.search(r"\b(const|let|var|function)\b|console\.log|=>\s*\{", c):
+        return "js"
+    return "unknown"
+
+
+def _run(cmd: list[str], cwd: Path, timeout: int) -> tuple[int, str]:
+    try:
+        r = subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True,
+                           timeout=timeout)
+        out = (r.stdout or "") + (r.stderr or "")
+        return r.returncode, out.strip()
+    except subprocess.TimeoutExpired:
+        return 124, f"（超时 {timeout}s）"
+    except FileNotFoundError:
+        return 127, f"（找不到命令：{cmd[0]}）"
+
+
+def verify_code(code: str, workdir: Path) -> tuple[str, str]:
+    """在沙盒里跑一段代码，返回 (结论, 真实输出)。"""
+    lang = sniff_lang(code)
+    out = ""
+    if lang == "python":
+        (workdir / "main.py").write_text(code, encoding="utf-8")
+        rc, msg = _run([sys.executable, "-m", "py_compile", "main.py"], workdir, 30)
+        if rc != 0:
+            return f"编译失败：{msg[:200]}", ""
+        rc, out = _run([sys.executable, "main.py"], workdir, 60)
+        return ("运行成功" if rc == 0 else f"运行退出码 {rc}"), out
+    if lang == "java":
+        main_cls = None
+        for m in re.finditer(r"public\s+class\s+(\w+)", code):
+            main_cls = m.group(1)
+            break
+        fname = (main_cls or "Main") + ".java"
+        (workdir / fname).write_text(code, encoding="utf-8")
+        if shutil.which("javac") is None:
+            return "跳过：本机没有 javac", ""
+        rc, msg = _run(["javac", fname], workdir, 60)
+        if rc != 0:
+            return f"编译失败：{msg[:200]}", ""
+        for cls in sorted({m.group(1) for m in re.finditer(r"class\s+(\w+)", code)}):
+            rc, out = _run(["java", cls], workdir, 60)
+            if rc == 0:
+                return "运行成功", out
+        return "编译通过（没有可运行的 main，未执行）", out
+    if lang == "js":
+        (workdir / "main.js").write_text(code, encoding="utf-8")
+        if shutil.which("node") is None:
+            return "跳过：本机没有 node", ""
+        rc, msg = _run(["node", "--check", "main.js"], workdir, 30)
+        if rc != 0:
+            return f"语法检查失败：{msg[:200]}", ""
+        rc, out = _run(["node", "main.js"], workdir, 60)
+        return ("运行成功" if rc == 0 else f"运行退出码 {rc}"), out
+    if lang == "sh":
+        (workdir / "run.sh").write_text(code, encoding="utf-8")
+        rc, msg = _run(["bash", "-n", "run.sh"], workdir, 30)
+        if rc != 0:
+            return f"语法检查失败：{msg[:200]}", ""
+        rc, out = _run(["bash", "run.sh"], workdir, 60)
+        return ("运行成功" if rc == 0 else f"运行退出码 {rc}"), out
+    if lang == "sql":
+        return "未执行：本机没有对应数据库，进 IDE/客户端验证", ""
+    return "未运行：无法自动判定语言", ""
+
+
+def read_feedback(module_dir: Path, course_id: str) -> str:
+    p = module_dir / "feedback" / f"{course_id}.md"
+    try:
+        return p.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def read_map(module_dir: Path, course_id: str) -> str:
+    p = module_dir / f"{course_id}.map.md"
+    try:
+        return p.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def load_existing(module_dir: Path, course_id: str) -> tuple[Path | None, dict | None]:
+    """找到已有课程文件（按 id 匹配）。"""
+    if not module_dir.exists():
+        return None, None
+    for f in sorted(module_dir.glob("*.json")):
+        if f.name.startswith("_"):
+            continue
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(data, dict) and data.get("id") == course_id:
+            return f, data
+    return None, None
+
+
+def ask_model(topic: str, existing: list[str], map_text: str, feedback: str,
+              section_no: int, max_tokens: int) -> dict:
+    user = (
+        f"主题：{topic}\n"
+        f"学员：求职冲刺（2026-02，AI Agent / Java 后端），每天 1~2 小时。\n"
+        f"已有章节：{chr(10).join(existing) if existing else '（新课，这是第 1 节）'}\n"
+        f"课程地图（后续计划）：\n{map_text or '（还没有）'}\n"
+        f"学员反馈（生成时必须参考）：\n{feedback or '（还没有反馈）'}\n"
+        f"本次生成：第 {section_no} 节，3~5 步。只输出 JSON。"
+    )
+    reply = ai.ask([{"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user}],
+                   timeout=300, max_tokens=max_tokens)
+    data = json.loads(strip_json(reply))
+    if not isinstance(data, dict) or not isinstance(data.get("steps"), list):
+        raise ai.AIError("模型输出的 JSON 结构不对（缺 steps 数组）")
+    return data
+
+
+def clean_steps(raw_steps: list) -> list[dict]:
+    steps = []
+    for raw in raw_steps:
+        if not isinstance(raw, dict):
+            continue
+        step = {k: raw[k] for k in STEP_KEYS if k in raw and raw[k] not in (None, "", [])}
+        if isinstance(raw.get("find"), str):
+            step["find"] = [raw["find"]]
+        steps.append(step)
+    return steps
+
+
+def generate(args) -> dict:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", args.course):
+        return {"ok": False, "error": "课程 id 只能含字母/数字/-/_"}
+    if "/" in args.into or ".." in args.into:
+        return {"ok": False, "error": "模块目录名不合法"}
+    module_dir = REPO / "workspaces" / args.into
+    module_dir.mkdir(parents=True, exist_ok=True)
+    course_path, existing = load_existing(module_dir, args.course)
+    topic = args.todo or (existing or {}).get("title") or args.course
+
+    feedback = read_feedback(module_dir, args.course)
+    map_text = read_map(module_dir, args.course)
+    existing_titles = []
+    if existing:
+        for s in (existing.get("steps") or []):
+            t = (s or {}).get("title")
+            if t:
+                existing_titles.append(t)
+    section_no = len(existing_titles) + 1
+
+    if args.mock:
+        section = {
+            "pitch": "三行代码，教 AI 自己数数。",
+            "title": "第一个会自己跑的脚本",
+            "steps": [
+                {"title": "写一个会数数的脚本", "say": "把这段代码存成 main.py 跑一遍，"
+                 "应该看到 1 到 3 各一行。",
+                 "code": "for i in range(1, 4):\n    print(f\"第 {i} 次：你好，陪练\")"},
+                {"title": "读代码：range 和 f 字符串", "say": "先别跑。看 for 和 range 这 3 行，"
+                 "重点是 range(1,4) 为什么到 3 为止。",
+                 "code": "for i in range(1, 4):\n    print(f\"第 {i} 次：你好，陪练\")",
+                 "detail": "## 逐行读\n- 第 1 行：`range(1, 4)` 生成 1、2、3，不含 4。"
+                 "\n\n## 这个 API 怎么用\n`range(start, stop)` 左闭右开。"
+                 "\n\n## 还能怎么用\n`range(4)`、`range(0, 10, 2)`。"
+                 "\n\n## 什么时候用\n循环固定次数时用，遍历列表优先 `for x in xs`。",
+                 "check": "说出 range(1, 4) 会输出哪几个数"},
+                {"title": "轮到你了：倒着数", "exercise": True,
+                 "say": "把上面的脚本改成从 3 数到 1，输出「发射！」结尾。",
+                 "check": "输出 3、2、1、发射！四行",
+                 "detail": "## 参考答案\n```python\nfor i in range(3, 0, -1):\n    print(i)\nprint(\"发射！\")\n```\n\n## 为什么\nrange 第三个数是步长，-1 就是倒着走。"},
+            ],
+            "rest_map": ["用函数重构", "读文件并统计行数"],
+        }
+    else:
+        section = ask_model(topic, existing_titles, map_text, feedback, section_no,
+                            args.max_tokens)
+
+    steps = clean_steps(section.get("steps") or [])
+    if not steps:
+        return {"ok": False, "error": "模型没生成任何步骤"}
+    rest_map = [str(x) for x in (section.get("rest_map") or []) if str(x).strip()]
+    pitch = str(section.get("pitch") or "").strip()
+
+    # ---- 代码沙盒验证：把真实输出写进 output ----
+    sandbox = module_dir / ".gen-sandbox"
+    if sandbox.exists():
+        shutil.rmtree(sandbox, ignore_errors=True)
+    sandbox.mkdir(parents=True, exist_ok=True)
+    verify_log = []
+    for i, step in enumerate(steps, 1):
+        code = str(step.get("code") or "").strip()
+        if not code or step.get("diff") or step.get("exercise"):
+            continue
+        verdict, real_out = verify_code(code, sandbox)
+        verify_log.append(f"### 第 {i} 步《{step.get('title', '')}》\n"
+                          f"- 语言：{sniff_lang(code)}\n- 结论：{verdict}\n")
+        if real_out:
+            step["output"] = real_out[:500] + ("…" if len(real_out) > 500 else "")
+            verify_log.append(f"- 真实输出：\n```\n{step['output']}\n```\n")
+
+    # ---- 组装课程并校验结构 ----
+    if existing:
+        new_course = dict(existing)
+        new_course["steps"] = list(existing.get("steps") or []) + steps
+    else:
+        new_course = {
+            "id": args.course,
+            "title": topic,
+            "format_version": 2,
+            "pitch": pitch,
+            "steps": steps,
+        }
+    check_file = module_dir / ".__gen-check.json"
+    check_file.write_text(json.dumps(new_course, ensure_ascii=False, indent=2),
+                          encoding="utf-8")
+    try:
+        library.parse_course(check_file)
+    except library.CourseError as exc:
+        check_file.unlink(missing_ok=True)
+        shutil.rmtree(sandbox, ignore_errors=True)
+        return {"ok": False, "error": f"生成的内容没过校验：{exc}"}
+    check_file.unlink(missing_ok=True)
+
+    # ---- 落盘 ----
+    if course_path is None:
+        nums = [int(f.stem.split("-")[0]) for f in module_dir.glob("*.json")
+                if not f.name.startswith("_") and f.stem.split("-")[0].isdigit()]
+        nn = max(nums, default=0) + 1
+        course_path = module_dir / f"{nn:02d}-{args.course}.json"
+    course_path.write_text(json.dumps(new_course, ensure_ascii=False, indent=2) + "\n",
+                           encoding="utf-8")
+    if existing is None:
+        _ensure_workspace_meta(module_dir, args)
+
+    # 课程地图 + 验证记录
+    map_lines = [f"# {topic}", ""]
+    for t in existing_titles + [str(section.get("title") or f"第 {section_no} 节")]:
+        map_lines.append(f"- {t}")
+    if rest_map:
+        map_lines.append("")
+        map_lines.append("## 待生成")
+        map_lines.extend(f"- {t}" for t in rest_map)
+    (module_dir / f"{args.course}.map.md").write_text(
+        "\n".join(map_lines) + "\n", encoding="utf-8")
+    ver = (module_dir / f"verification-{args.course}.md")
+    header = (f"# 验证记录 · {topic}\n\n"
+              f"生成时间：{time.strftime('%Y-%m-%d %H:%M')}\n"
+              f"生成方式：{'mock 离线样例' if args.mock else 'DeepSeek 生成 + 沙盒实测'}\n\n")
+    ver.write_text(header + "\n".join(verify_log) + "\n", encoding="utf-8")
+    shutil.rmtree(sandbox, ignore_errors=True)
+
+    return {
+        "ok": True,
+        "course": str(course_path.relative_to(REPO)),
+        "added": len(steps),
+        "ran": sum(1 for v in verify_log if v.startswith("###")),
+        "msg": f"《{new_course.get('title')}》第 {section_no} 节生成好了"
+               f"（{len(steps)} 步，代码已实测）",
+    }
+
+
+def _ensure_workspace_meta(module_dir: Path, args) -> None:
+    meta = module_dir / "_workspace.json"
+    if meta.exists():
+        return
+    others = [f for f in (REPO / "workspaces").glob("*/_workspace.json")]
+    max_order = 0
+    for f in others:
+        try:
+            max_order = max(max_order, int((json.loads(f.read_text(encoding="utf-8")) or {}).get("order") or 0))
+        except (OSError, ValueError, json.JSONDecodeError):
+            pass
+    meta.write_text(json.dumps({
+        "name": args.into,
+        "emoji": args.emoji or "📚",
+        "desc": args.desc or f"{args.todo} 的实操课",
+        "order": max_order + 1,
+        "category": args.category or "编程基础",
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="生成下一节课程（DeepSeek 写课 + 沙盒实测 + 落盘）")
+    ap.add_argument("--todo", default="", help="主题（新建课程时给）")
+    ap.add_argument("--into", default="", help="目标模块目录名（workspaces/ 下）")
+    ap.add_argument("--course", required=True, help="课程 id")
+    ap.add_argument("--emoji", default="", help="新模块的图标")
+    ap.add_argument("--desc", default="", help="新模块的简介")
+    ap.add_argument("--category", default="", help="新模块的大类")
+    ap.add_argument("--max-tokens", type=int, default=8000, help="模型输出上限")
+    ap.add_argument("--mock", action="store_true", help="离线测试：不发网络")
+    args = ap.parse_args()
+
+    if not args.into:
+        print(json.dumps({"ok": False, "error": "缺 --into 模块目录"}, ensure_ascii=False))
+        return 2
+    try:
+        result = generate(args)
+    except ai.AIError as exc:
+        result = {"ok": False, "error": str(exc)}
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

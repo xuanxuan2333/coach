@@ -7,100 +7,290 @@
       "emoji": "🧭",
       "title": "第 0 阶段 · 热身与定方向",
       "items": [
-        { "ws": "学习命令行", "course": "terminal-basics" },
-        { "ws": "学习 IDEA", "course": "idea-first-java" },
-        { "ws": "学习 Claude", "course": "ai-prompting" }
+        {
+          "ws": "学习命令行",
+          "course": "terminal-basics"
+        },
+        {
+          "ws": "学习 IDEA",
+          "course": "idea-first-java"
+        },
+        {
+          "ws": "学习 Claude",
+          "course": "ai-prompting"
+        }
       ]
     },
     {
       "emoji": "☕",
       "title": "第 1 阶段 · Java 核心突击（后端岗的根）",
       "items": [
-        { "todo": "Java 集合与泛型：ArrayList/HashMap/Stream 实操" },
-        { "todo": "Java 多线程与并发：线程池/JUC/锁与 volatile" },
-        { "todo": "Java 虚拟机：内存模型与 GC 调优入门" },
-        { "todo": "Java 网络与 IO：BIO/NIO 入门" },
-        { "todo": "Spring Boot 从零到 CRUD 项目（接口+校验+异常）" }
+        {
+          "todo": "Java 集合与泛型：ArrayList/HashMap/Stream 实操",
+          "into": "学习Java核心",
+          "course": "java-collections",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Java 多线程与并发：线程池/JUC/锁与 volatile",
+          "into": "学习Java核心",
+          "course": "java-concurrency",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Java 虚拟机：内存模型与 GC 调优入门",
+          "into": "学习Java核心",
+          "course": "java-jvm",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Java 网络与 IO：BIO/NIO 入门",
+          "into": "学习Java核心",
+          "course": "java-io",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Spring Boot 从零到 CRUD 项目（接口+校验+异常）",
+          "into": "学习Java核心",
+          "course": "springboot-crud",
+          "category": "编程基础"
+        }
       ]
     },
     {
       "emoji": "🌊",
       "title": "第 2 阶段 · AI Agent 主线（AI 岗的核心）",
       "items": [
-        { "ws": "学习 LangChain", "course": "lc-setup-first-call" },
-        { "ws": "学习 LangChain", "course": "lc-prompt-lcel" },
-        { "ws": "学习 LangChain", "course": "lc-structured-output" },
-        { "ws": "学习 LangChain", "course": "lc-tools-agent" },
-        { "ws": "学习 LangChain", "course": "lc-rag" },
-        { "ws": "学习 LangChain", "course": "lc-memory-stream" },
-        { "ws": "学习 LangChain", "course": "lc-langgraph-basics" },
-        { "ws": "学习 LangChain", "course": "lc-langgraph-agent" },
-        { "ws": "学习 LangChain", "course": "lc-workflows" },
-        { "ws": "学习 LangChain", "course": "lc-capstone" },
-        { "ws": "学习 CrewAI", "course": "crewai-first-report" },
-        { "ws": "学习 AI Agent 与 RAG", "course": "rag-env-first-query" },
-        { "ws": "学习 AI Agent 与 RAG", "course": "rag-demo-api" },
-        { "ws": "学习 AI Agent 与 RAG", "course": "rag-eval-graph" },
-        { "ws": "学习 AI Agent 与 RAG", "course": "rag-agentic-production" },
-        { "ws": "学习 Spring AI（IDEA 版）", "course": "idea-springai-01-project-chat" },
-        { "ws": "学习 Spring AI（IDEA 版）", "course": "idea-springai-02-stream" },
-        { "ws": "学习 Spring AI（IDEA 版）", "course": "idea-springai-03-memory" },
-        { "ws": "学习 Spring AI（IDEA 版）", "course": "idea-springai-04-tools" },
-        { "ws": "学习 Spring AI（IDEA 版）", "course": "idea-springai-05-mcp" },
-        { "ws": "学习 Spring AI（IDEA 版）", "course": "idea-springai-06-rag" }
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-setup-first-call"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-prompt-lcel"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-structured-output"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-tools-agent"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-rag"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-memory-stream"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-langgraph-basics"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-langgraph-agent"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-workflows"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-capstone"
+        },
+        {
+          "ws": "学习 CrewAI",
+          "course": "crewai-first-report"
+        },
+        {
+          "ws": "学习 AI Agent 与 RAG",
+          "course": "rag-env-first-query"
+        },
+        {
+          "ws": "学习 AI Agent 与 RAG",
+          "course": "rag-demo-api"
+        },
+        {
+          "ws": "学习 AI Agent 与 RAG",
+          "course": "rag-eval-graph"
+        },
+        {
+          "ws": "学习 AI Agent 与 RAG",
+          "course": "rag-agentic-production"
+        },
+        {
+          "ws": "学习 Spring AI（IDEA 版）",
+          "course": "idea-springai-01-project-chat"
+        },
+        {
+          "ws": "学习 Spring AI（IDEA 版）",
+          "course": "idea-springai-02-stream"
+        },
+        {
+          "ws": "学习 Spring AI（IDEA 版）",
+          "course": "idea-springai-03-memory"
+        },
+        {
+          "ws": "学习 Spring AI（IDEA 版）",
+          "course": "idea-springai-04-tools"
+        },
+        {
+          "ws": "学习 Spring AI（IDEA 版）",
+          "course": "idea-springai-05-mcp"
+        },
+        {
+          "ws": "学习 Spring AI（IDEA 版）",
+          "course": "idea-springai-06-rag"
+        }
       ]
     },
     {
       "emoji": "🗄️",
       "title": "第 3 阶段 · 数据与检索（两个岗位都要）",
       "items": [
-        { "todo": "MySQL 基本操作：建表/索引/事务/慢查询" },
-        { "todo": "Redis 基本操作：缓存/锁/发布订阅" },
-        { "todo": "Elasticsearch 基本操作：索引/搜索/聚合" }
+        {
+          "todo": "MySQL 基本操作：建表/索引/事务/慢查询",
+          "into": "学习数据存储",
+          "course": "mysql-basics",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Redis 基本操作：缓存/锁/发布订阅",
+          "into": "学习数据存储",
+          "course": "redis-basics",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Elasticsearch 基本操作：索引/搜索/聚合",
+          "into": "学习数据存储",
+          "course": "es-basics",
+          "category": "编程基础"
+        }
       ]
     },
     {
       "emoji": "🖥️",
       "title": "第 4 阶段 · 前端与 Vibecoding",
       "items": [
-        { "todo": "React + TypeScript 从零：组件/Hook/状态管理" },
-        { "todo": "做一个带接口的 React 小应用（对接后端 API）" },
-        { "ws": "学习 Skills", "course": "skills-01-first-skill" },
-        { "ws": "学习 Skills", "course": "skills-02-documents" },
-        { "ws": "学习 Skills", "course": "skills-03-choose" },
-        { "ws": "学习 Skills", "course": "skills-04-build" },
-        { "ws": "学习 Skills", "course": "skills-05-content" },
-        { "ws": "学习 Skills", "course": "skills-06-plan" },
-        { "ws": "学习 Spring AI（IDEA 版）", "course": "idea-springai-00-full-copy" }
+        {
+          "todo": "React + TypeScript 从零：组件/Hook/状态管理",
+          "into": "学习前端",
+          "course": "react-ts-basics",
+          "category": "编程基础"
+        },
+        {
+          "todo": "做一个带接口的 React 小应用（对接后端 API）",
+          "into": "学习前端",
+          "course": "react-api-app",
+          "category": "编程基础"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-01-first-skill"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-02-documents"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-03-choose"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-04-build"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-05-content"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-06-plan"
+        },
+        {
+          "ws": "学习 Spring AI（IDEA 版）",
+          "course": "idea-springai-00-full-copy"
+        }
       ]
     },
     {
       "emoji": "⚙️",
       "title": "第 5 阶段 · Spring Cloud 架构线（架构师岗的根）",
       "items": [
-        { "todo": "Spring Cloud 注册中心（Nacos）" },
-        { "todo": "Spring Cloud Gateway 网关与路由" },
-        { "todo": "Spring Cloud OpenFeign 服务调用与降级" },
-        { "todo": "Spring Cloud 配置中心与消息队列集成" }
+        {
+          "todo": "Spring Cloud 注册中心（Nacos）",
+          "into": "学习SpringCloud",
+          "course": "sc-nacos",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Spring Cloud Gateway 网关与路由",
+          "into": "学习SpringCloud",
+          "course": "sc-gateway",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Spring Cloud OpenFeign 服务调用与降级",
+          "into": "学习SpringCloud",
+          "course": "sc-openfeign",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Spring Cloud 配置中心与消息队列集成",
+          "into": "学习SpringCloud",
+          "course": "sc-config-mq",
+          "category": "编程基础"
+        }
       ]
     },
     {
       "emoji": "🎮",
       "title": "第 6 阶段 · 兴趣穿插（可选，学不动时换脑子）",
       "items": [
-        { "ws": "学习 Unity3D", "course": "unity-first-scene" },
-        { "ws": "学习 Unity3D", "course": "unity-scene-setup" },
-        { "ws": "学习 Unity3D", "course": "unity-script-physics" },
-        { "ws": "学习 Blender", "course": "blender-first-cube" }
+        {
+          "ws": "学习 Unity3D",
+          "course": "unity-first-scene"
+        },
+        {
+          "ws": "学习 Unity3D",
+          "course": "unity-scene-setup"
+        },
+        {
+          "ws": "学习 Unity3D",
+          "course": "unity-script-physics"
+        },
+        {
+          "ws": "学习 Blender",
+          "course": "blender-first-cube"
+        }
       ]
     },
     {
       "emoji": "🚀",
       "title": "第 7 阶段 · 项目冲刺与面试",
       "items": [
-        { "todo": "综合项目 1：Agent 小助手（LangGraph + RAG + React）" },
-        { "todo": "综合项目 2：Java 微服务（Boot + Cloud + MySQL + Redis + ES）" },
-        { "todo": "简历项目包装 + 八股/算法刷题计划" }
+        {
+          "todo": "综合项目 1：Agent 小助手（LangGraph + RAG + React）",
+          "into": "项目实战",
+          "course": "project-agent-helper",
+          "category": "AI 与大模型"
+        },
+        {
+          "todo": "综合项目 2：Java 微服务（Boot + Cloud + MySQL + Redis + ES）",
+          "into": "项目实战",
+          "course": "project-java-microservice",
+          "category": "编程基础"
+        },
+        {
+          "todo": "简历项目包装 + 八股/算法刷题计划",
+          "into": "项目实战",
+          "course": "resume-interview",
+          "category": "求职冲刺"
+        }
       ]
     }
   ]

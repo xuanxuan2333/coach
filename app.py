@@ -92,6 +92,7 @@ class CoachApp:
         self._ai_win = None
         self._ai_history: list[dict] = []
         self._ai_busy = False
+        self._gen_busy = False
         self._ai_shot_var = tk.BooleanVar(value=True)
 
         self._hotkey_flag = False
@@ -1393,8 +1394,11 @@ class CoachApp:
                 if not isinstance(item, dict):
                     continue
                 ws = by_name.get(item.get("ws") or "")
+                # todo 项生成后（into/course 对应的课已存在）自动变成可点课程
+                if ws is None and item.get("into"):
+                    ws = by_name.get(item.get("into") or "")
                 course = None
-                if ws is not None:
+                if ws is not None and item.get("course"):
                     course = next((c for c in ws.courses if c.id == item.get("course")), None)
                 yield stage, item, ws, course
 
@@ -1435,6 +1439,60 @@ class CoachApp:
         else:
             self.show_plan()
 
+    def _plan_gen(self) -> None:
+        """「生成今天这节」：调 DeepSeek 现写下一节课，代码实测后落盘。"""
+        if self._gen_busy:
+            return
+        kind, stage, item, _ws, _course = self._plan_next()
+        if kind != "todo":
+            return
+        todo = str(item.get("todo") or "").strip()
+        into = str(item.get("into") or "").strip()
+        course_id = str(item.get("course") or "").strip()
+        if not todo or not into or not course_id:
+            self.home_status.configure(text="这条课程表缺 into/course 信息，先改 plan.json", fg=WARN)
+            return
+        try:
+            ai.api_key()
+        except ai.AIError as exc:
+            self.home_status.configure(text=str(exc), fg=WARN)
+            return
+        self._gen_busy = True
+        self._fill_home()
+        self.home_status.configure(text="正在生成… DeepSeek 在写课（约 1~3 分钟），窗口还能继续用")
+        args = (todo, into, course_id, stage.get("emoji") or "📚",
+                item.get("category") or "编程基础", item.get("desc") or "")
+        threading.Thread(target=self._gen_worker, args=args, daemon=True).start()
+
+    def _gen_worker(self, todo: str, into: str, course_id: str,
+                    emoji: str, category: str, desc: str) -> None:
+        cmd = [sys.executable, str(BASE / "tools" / "gen_section.py"),
+               "--todo", todo, "--into", into, "--course", course_id,
+               "--emoji", emoji, "--category", category, "--desc", desc]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            out = (r.stdout or "").strip()
+            try:
+                payload = json.loads(out)
+                if not isinstance(payload, dict):
+                    payload = {"ok": False, "error": out[:300] or f"退出码 {r.returncode}"}
+            except json.JSONDecodeError:
+                payload = {"ok": False, "error": (r.stderr or out)[:300] or f"退出码 {r.returncode}"}
+        except subprocess.TimeoutExpired:
+            payload = {"ok": False, "error": "生成超时（>15 分钟），网络慢或模型卡了，再点一次试试"}
+        except OSError as exc:
+            payload = {"ok": False, "error": f"起不了生成进程：{exc}"}
+        self.q.put(("gen_section", 0, payload))
+
+    def _gen_finish(self, payload: dict) -> None:
+        self._gen_busy = False
+        if payload.get("ok"):
+            self.reload_library()
+            self.home_status.configure(text=f"✓ {payload.get('msg', '生成完成')} —— 点「开始学习」", fg=GREEN)
+        else:
+            self._fill_home()
+            self.home_status.configure(text=f"生成失败：{payload.get('error', '')}", fg=WARN)
+
     def _plan_card(self, parent) -> None:
         kind, stage, item, ws, course = self._plan_next()
         card = tk.Frame(parent, bg=CARD)
@@ -1465,9 +1523,16 @@ class CoachApp:
                      wraplength=PANEL_W - 64).pack(fill="x", padx=12, pady=(8, 8))
         row = tk.Frame(card, bg=CARD)
         row.pack(fill="x", padx=12, pady=(0, 4))
-        self._btn(row, "开始学习" if kind == "course" else "打开课程表", self._plan_go,
-                  "primary").pack(side="left")
-        self._btn(row, "课程表 →", self.show_plan, "ghost").pack(side="left", padx=(8, 0))
+        if self._gen_busy:
+            tk.Label(row, text="⏳ 生成中… DeepSeek 在写课（约 1~3 分钟）",
+                     bg=CARD, fg=ACCENT, font=self.f_tiny, anchor="w").pack(side="left")
+        elif kind == "todo":
+            self._btn(row, "生成今天这节", self._plan_gen, "primary").pack(side="left")
+            self._btn(row, "打开课程表", self.show_plan, "ghost").pack(side="left", padx=(8, 0))
+        else:
+            self._btn(row, "开始学习" if kind == "course" else "打开课程表", self._plan_go,
+                      "primary").pack(side="left")
+            self._btn(row, "课程表 →", self.show_plan, "ghost").pack(side="left", padx=(8, 0))
         tk.Label(card, text=f"待生成 {self._plan_todo_count()} 门 · 今天已学 {self._plan_today_steps()} 步 · "
                             "不知道学什么？就点上面那个按钮，先动 5 分钟。",
                  bg=CARD, fg="#5F6775", font=self.f_tiny, anchor="w", justify="left",
@@ -1592,6 +1657,21 @@ class CoachApp:
         self.root.clipboard_append(text)
         if hint is not None:
             hint.configure(text="已复制 ✓")
+
+    def _note_feedback(self, question: str) -> None:
+        """把学员的提问记进 feedback 文件，下次「生成下一节」时带着走。"""
+        cur = self._current()
+        if cur is None:
+            return
+        _ws, course, _step = cur
+        try:
+            fpath = course.path.parent / "feedback" / f"{course.id}.md"
+            fpath.parent.mkdir(parents=True, exist_ok=True)
+            stamp = time.strftime("%Y-%m-%d %H:%M")
+            with open(fpath, "a", encoding="utf-8") as fh:
+                fh.write(f"\n## {stamp} · 第 {self.step_index + 1} 步\n{question}\n")
+        except OSError:
+            pass
 
     def _detail_is_open(self) -> bool:
         win = getattr(self, "_detail_win", None)
@@ -2697,6 +2777,7 @@ class CoachApp:
         self._ai_append("me", question)
         self._ai_busy = True
         self._ai_status.configure(text="DeepSeek 正在看…")
+        self._note_feedback(question)
 
         context = self._ai_context()
         request = f"当前进度：\n{context}\n\n我的问题：{question}"
@@ -2779,6 +2860,9 @@ class CoachApp:
                 kind, gen, payload = self.q.get_nowait()
                 if kind == "ai":
                     self._ai_finish(payload)
+                    continue
+                if kind == "gen_section":
+                    self._gen_finish(payload)
                     continue
                 if kind == "tools":
                     if payload:
