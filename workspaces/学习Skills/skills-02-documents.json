@@ -1,0 +1,171 @@
+{
+  "format_version": 2,
+  "language": "zh",
+  "author": "ai-agent:skills",
+  "updated_at": "2026-12-02",
+  "app": {
+    "name": "终端 + Claude Code",
+    "match": [
+      "terminal",
+      "iterm",
+      "claude",
+      "warp"
+    ]
+  },
+  "id": "skills-02-documents",
+  "title": "官方文档技能：一份季度复盘，做成表、文、PDF",
+  "subtitle": "12 步 · 约 25 分钟 · xlsx + docx + pdf",
+  "level": "入门",
+  "minutes": 25,
+  "intro": "用官方 document-skills，把一份 CSV 做成 Excel 汇总、Word 报告和 PDF 附录。",
+  "pitch": "季度复盘最烦的不是分析，是把同一份数据做成表、写成文、再导出 PDF。这一课装官方文档技能包，让 Claude 一条龙做出来；你只负责给数据和验收。",
+  "goals": [
+    "装 document-skills，认识 docx / xlsx / pdf 分工",
+    "用 xlsx 技能做带公式的汇总表",
+    "用 docx 技能写结构清楚的报告",
+    "用 pdf 技能生成并合并交付文件"
+  ],
+  "prereq": [
+    "完成第 01 课，或已经会 `claude plugin install`",
+    "终端能联网；Node 20+、Python 3.9+（用 `node -v` 和 `python3 -V` 确认）",
+    "一份自己的 CSV 更好；没有就用课里的示例数据"
+  ],
+  "resources": [
+    {
+      "title": "Anthropic 官方 skills 仓库",
+      "url": "https://github.com/anthropics/skills"
+    },
+    {
+      "title": "openpyxl 文档",
+      "url": "https://openpyxl.readthedocs.io/"
+    },
+    {
+      "title": "pypdf 文档",
+      "url": "https://pypdf.readthedocs.io/"
+    }
+  ],
+  "tags": [
+    "Claude Code",
+    "Skills",
+    "docx",
+    "xlsx",
+    "pdf",
+    "办公"
+  ],
+  "steps": [
+    {
+      "title": "装官方文档技能包",
+      "say": "装 `document-skills`，一次拿到 Word、Excel、PPT、PDF 四个技能。",
+      "stage": "第 1 幕 · 装",
+      "tip": "提示 marketplace 不存在，就先跑第 01 课第 4 步。",
+      "check": "`claude plugin list` 里有 document-skills",
+      "copy": "claude plugin install document-skills@anthropic-agent-skills",
+      "output": "✔ Successfully installed plugin: document-skills@anthropic-agent-skills (scope: user)"
+    },
+    {
+      "title": "看四件套的分工",
+      "say": "输入下面这条，看四个技能各自负责什么、触发一次要多少 token。",
+      "stage": "第 1 幕 · 装",
+      "check": "看到 4 个技能名和 Always-on 数值",
+      "detail": "## 分工\n- `xlsx`：表格、公式、透视、格式；\n- `docx`：Word 正文、标题、表格、目录；\n- `pdf`：生成、合并、拆分、填表、提取；\n- `pptx`：幻灯片，这一课先不用。\n\n## 为什么不是一个技能全包\n四份说明书各管一段，触发哪份读哪份，比塞一大段提示词更省上下文。",
+      "copy": "claude plugin details document-skills",
+      "output": "Skills (4)  docx, pdf, pptx, xlsx\nAlways-on:   ~759 tok"
+    },
+    {
+      "title": "建工作目录",
+      "say": "新建一个目录，数据、成品、脚本都放这里，后面好找。",
+      "stage": "第 2 幕 · 做表",
+      "check": "`pwd` 显示 /Users/你的用户名/skills-lab/02-docs",
+      "copy": "mkdir -p ~/skills-lab/02-docs && cd ~/skills-lab/02-docs"
+    },
+    {
+      "title": "写入示例数据",
+      "say": "把 12 行示例销售数据写进 `sales.csv`；有自己的数据就替换内容。",
+      "stage": "第 2 幕 · 做表",
+      "tip": "真实数据也保持这五列，列名别改，后面的提示词就不用改。",
+      "check": "`head -3 sales.csv` 能看到表头和两行数据",
+      "copy": "cat > sales.csv <<'CSV'\n月份,区域,产品,销售额,成本\n1月,华东,A款,128000,76000\n1月,华北,A款,96000,61000\n1月,华南,B款,143000,88000\n2月,华东,A款,151000,89000\n2月,华北,B款,88000,57000\n2月,华南,A款,132000,79000\n3月,华东,B款,176000,101000\n3月,华北,A款,104000,66000\n3月,华南,B款,158000,94000\nCSV\nhead -3 sales.csv",
+      "output": "月份,区域,产品,销售额,成本\n1月,华东,A款,128000,76000\n1月,华北,A款,96000,61000"
+    },
+    {
+      "title": "建一个 Python 环境",
+      "say": "表格和 PDF 技能会写 Python；先建好虚拟环境，装三个库。",
+      "stage": "第 2 幕 · 做表",
+      "tip": "装包要几十秒；报网络错就原样再跑一次。",
+      "warn": "后面所有提示词都要求它用 `.venv/bin/python`，别让它装到系统 Python 里。",
+      "check": "`.venv/bin/python -V` 能打印版本号",
+      "copy": "python3 -m venv .venv && .venv/bin/pip install -q openpyxl pypdf reportlab && echo ok",
+      "output": "ok"
+    },
+    {
+      "title": "开 Claude 会话",
+      "say": "在数据目录里启动 Claude Code，让它能看到 sales.csv。",
+      "stage": "第 2 幕 · 做表",
+      "check": "输入框出现，当前目录是 02-docs",
+      "copy": "claude",
+      "find": [
+        "Claude Code",
+        "终端",
+        "esc to interrupt"
+      ]
+    },
+    {
+      "title": "让它做 Excel 汇总",
+      "say": "把要求一次说全：三个 sheet、公式、格式。省得来回补。",
+      "stage": "第 2 幕 · 做表",
+      "tip": "它可能先写脚本再运行；等它跑完，别中途插话。",
+      "warn": "如果它坚持用系统 python 报缺包，回一句：用 .venv/bin/python 重跑。",
+      "check": "生成 季度复盘.xlsx，打开后有三个 sheet",
+      "copy": "用 xlsx 技能，把 sales.csv 做成 季度复盘.xlsx：1) 「按月汇总」sheet：按月份算销售额、成本、毛利，用公式；2) 「区域占比」sheet：按区域算销售额占比；3) 「明细」sheet：原始数据。Python 一律用 .venv/bin/python，缺包用 .venv/bin/pip 装。"
+    },
+    {
+      "title": "读代码：它到底写了什么",
+      "say": "让它把核心代码贴出来，只留读表、写公式、保存三段。",
+      "stage": "第 2 幕 · 做表",
+      "tip": "看不懂就让它「用一句话解释这段」，别硬啃。",
+      "check": "能指出 load_workbook、Workbook、save 这三类操作",
+      "detail": "## 逐行看\n- `load_workbook('sales.csv')`：读数据；CSV 也能被 openpyxl 读成表。\n- `ws['D2'] = '=SUM(...)'`：写的是**公式**，不是算好的数字。\n- `wb.save('季度复盘.xlsx')`：保存；不 save 前面都白写。\n\n## 技能在这里做了什么\nSKILL.md 规定「公式别写死、字体用 Arial、每个输出都要能重算」，它照着这些规矩写脚本。\n\n## 改一下试试\n把 3 月的销售额加一个 0，打开 Excel 看毛利有没有自动变。",
+      "copy": "把你生成 xlsx 的核心代码贴出来，只留 10 行，并逐行说明。"
+    },
+    {
+      "title": "让它写 Word 报告",
+      "say": "给它报告结构，并要求数字引用 Excel，别自己编。",
+      "stage": "第 3 幕 · 成文",
+      "tip": "第一次用 docx 会 `npm install docx`，等一两分钟是正常的。",
+      "warn": "npm 报 EPERM 或权限错，先退出会话，在终端跑 `npm config set cache ~/.npm-cache`，再重开。",
+      "check": "打开 docx，有标题、结论、数据表、动作清单",
+      "copy": "用 docx 技能写 季度复盘.docx：结论 3 条、关键数据（必须和 xlsx 一致）、问题与风险、下季度 3 个动作。A4，标题层级清楚，数字用表格。"
+    },
+    {
+      "title": "轮到你了：让数字对齐",
+      "say": "自己加一句要求：Word 里每个数字都要和 Excel 对得上，不一致就停下来。",
+      "stage": "第 3 幕 · 成文",
+      "check": "它明确核对了 3 个关键数字，或指出哪一处不一致",
+      "detail": "## 参考答案\n在会话里输入：`核对 季度复盘.docx 里的每个数字和 季度复盘.xlsx 是否一致；不一致就列出来，不要自己改。`\n\n## 为什么\n跨文件核对是 AI 最容易偷懒的地方；把验收标准说出来，它才会真的去读两个文件。",
+      "celebrate": "表、文两份交付物都有了，剩下最后一步：PDF。",
+      "find": [
+        "Claude Code",
+        "终端",
+        "季度复盘"
+      ],
+      "exercise": true
+    },
+    {
+      "title": "用 pdf 技能做交付版",
+      "say": "让它生成封面 + 数据附录两页，再合并成一个 PDF。",
+      "stage": "第 3 幕 · 成文",
+      "tip": "这里不转 Word，直接用 reportlab 生成，所以不需要 LibreOffice。",
+      "warn": "它若坚持先转 Word 再转 PDF，回一句：不用转，直接 reportlab 生成。",
+      "check": "`ls -lh 交付版.pdf` 有文件，打开是 2 页",
+      "copy": "用 pdf 技能做 交付版.pdf：第 1 页封面（标题「季度复盘」、日期、汇报人），第 2 页把 sales.csv 做成汇总表；用 reportlab 生成，再用 pypdf 合并，最后告诉我页数。"
+    },
+    {
+      "title": "收个尾",
+      "say": "一份数据，三种交付物。你已经会用官方文档技能里最值钱的三个。",
+      "stage": "第 3 幕 · 成文",
+      "check": "三件文件都在：季度复盘.xlsx、季度复盘.docx、交付版.pdf",
+      "detail": "## 迁移任务\n把 sales.csv 换成你的账单、工时或实验数据，同一套提示词再跑一遍。\n\n## 记住的坑\n- 数字要公式，不要写死；\n- 跨文件必须核对；\n- 依赖装在 `.venv`，别污染系统 Python。",
+      "celebrate": "🎉 你已经能指挥技能做完整交付，而不只是「生成一段文字」。"
+    }
+  ]
+}

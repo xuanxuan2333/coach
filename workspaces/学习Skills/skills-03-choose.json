@@ -1,0 +1,144 @@
+{
+  "format_version": 2,
+  "language": "zh",
+  "author": "ai-agent:skills",
+  "updated_at": "2026-12-02",
+  "app": {
+    "name": "终端 + Claude Code",
+    "match": [
+      "terminal",
+      "iterm",
+      "claude",
+      "warp"
+    ]
+  },
+  "id": "skills-03-choose",
+  "title": "挑技能：五个筛子，别把电脑交给陌生人",
+  "subtitle": "10 步 · 约 20 分钟 · 现场审三个真实技能",
+  "level": "进阶",
+  "minutes": 20,
+  "intro": "用五个筛子审三个真实技能，产出一张以后能反复用的评分卡。",
+  "pitch": "装技能等于让一段陌生代码在你电脑上跑。这一课给你五个筛子，现场审官方、社区、中文三个真实技能，最后产出一张能反复用的评分卡。",
+  "goals": [
+    "分清 Skill、MCP、Prompt 各自适合什么",
+    "用五个筛子审一个技能：来源、触发、依赖、可验证、维护",
+    "写出一张 6 项评分卡并做装/不装决策",
+    "知道装完后的三天试用期怎么记录"
+  ],
+  "prereq": [
+    "完成第 01 课，知道 `claude plugin` 怎么用",
+    "终端能访问 GitHub",
+    "不用真的装三个技能；这一课重点是审，不是装"
+  ],
+  "resources": [
+    {
+      "title": "Anthropic 官方 skills",
+      "url": "https://github.com/anthropics/skills"
+    },
+    {
+      "title": "SkillsMP",
+      "url": "https://skillsmp.com/"
+    },
+    {
+      "title": "Smithery Skills",
+      "url": "https://smithery.ai/skills"
+    },
+    {
+      "title": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers"
+    }
+  ],
+  "tags": [
+    "Claude Code",
+    "Skills",
+    "选型",
+    "安全"
+  ],
+  "steps": [
+    {
+      "title": "建审计目录",
+      "say": "建一个临时目录，把要审的技能都 clone 到这里，审完就删。",
+      "stage": "第 1 幕 · 取样",
+      "tip": "审计永远在临时目录做，别直接往 `~/.claude/skills` 里塞。",
+      "check": "`pwd` 显示 /Users/你的用户名/skills-lab/03-audit",
+      "copy": "mkdir -p ~/skills-lab/03-audit && cd ~/skills-lab/03-audit"
+    },
+    {
+      "title": "拉两个社区仓库",
+      "say": "克隆 superpowers 和宝玉的技能包，只要最新一层，不拉历史。",
+      "stage": "第 1 幕 · 取样",
+      "tip": "宝玉的仓库带截图，约 50MB；慢就先去喝口水。",
+      "check": "`ls` 能看到 superpowers 和 baoyu-skills 两个目录",
+      "copy": "git clone --depth 1 https://github.com/obra/superpowers.git\ngit clone --depth 1 https://github.com/JimLiu/baoyu-skills.git",
+      "output": "Cloning into 'superpowers'...\nCloning into 'baoyu-skills'..."
+    },
+    {
+      "title": "找到三份 SKILL.md",
+      "say": "每个技能的本体都是一个 `SKILL.md`；先把要审的三份找出来。",
+      "stage": "第 1 幕 · 取样",
+      "tip": "官方那份如果不在，先跑第 01 课第 4 步加 marketplace。",
+      "check": "三条路径都能打印出来，没有 No such file",
+      "copy": "ls ~/.claude/plugins/marketplaces/anthropic-agent-skills/skills/frontend-design/SKILL.md\nls superpowers/skills/brainstorming/SKILL.md\nls baoyu-skills/skills/baoyu-format-markdown/SKILL.md"
+    },
+    {
+      "title": "读触发描述",
+      "say": "先只看每份开头的 `description`：它说自己什么时候该被用？",
+      "stage": "第 2 幕 · 过筛",
+      "check": "三份 description 都读到了，能说出各自「什么时候用」",
+      "detail": "## 三种写法\n- frontend-design：只说「做什么」，没写「什么时候用」——靠语义匹配，容易不触发。\n- brainstorming：写「任何创造性工作之前都必须用」——很强势，可能抢触发。\n- baoyu-format-markdown：列了用户会说的原话（format markdown、beautify article）——最好命中。\n\n## 怎么判断\n好描述 = 做什么 + 什么时候用 + 什么时候别用。只写「做什么」的，装完要观察。",
+      "copy": "for f in ~/.claude/plugins/marketplaces/anthropic-agent-skills/skills/frontend-design/SKILL.md superpowers/skills/brainstorming/SKILL.md baoyu-skills/skills/baoyu-format-markdown/SKILL.md; do echo \"=== $f\"; sed -n '1,10p' \"$f\"; done"
+    },
+    {
+      "title": "查它会不会联网、要不要 key",
+      "say": "技能带脚本，就能读你的文件、发网络请求。先 grep 一遍敏感词。",
+      "stage": "第 2 幕 · 过筛",
+      "tip": "grep 只是第一层；真装之前，把 `scripts/` 里那个主脚本打开扫一眼。",
+      "check": "能看到命中的行，并判断它们是本地变量还是真的外发数据",
+      "detail": "## 这段输出怎么读\nbrainstorming 起了个本地服务（`127.0.0.1`），还把会话 token 写进 `.last-token`；这是它做可视化提问的方式，不是偷偷上传。\nbaoyu 的那条命中是正则词，不是网络请求。\n\n## 红线\n看到 `curl ... | bash`、把 `~/.ssh` 或 `.env` 往外发、要求你关掉权限确认——直接不装。",
+      "copy": "grep -rniE \"curl|wget|api[_-]?key|token|\\.env\" superpowers/skills/brainstorming baoyu-skills/skills/baoyu-format-markdown | head -12"
+    },
+    {
+      "title": "查依赖和体积",
+      "say": "看它要装什么、要不要额外运行时；依赖越多，坏的概率越大。",
+      "stage": "第 2 幕 · 过筛",
+      "check": "能说出两个技能各自需要什么运行时",
+      "detail": "## 判断标准\n- 纯说明书（只有 SKILL.md）：最稳，任何模型都能跑；\n- 带 Python/Node 脚本：要看依赖能不能装上；\n- 要 API key、要浏览器、要外部服务：先问自己「我愿意为它配环境吗」。",
+      "copy": "grep -rniE \"pip install|npm install|brew install|bun|npx\" superpowers/skills/brainstorming baoyu-skills/skills/baoyu-format-markdown | head -10"
+    },
+    {
+      "title": "查维护状态",
+      "say": "看最后一次提交是什么时候；半年没动的技能，遇到新版本就容易坏。",
+      "stage": "第 2 幕 · 过筛",
+      "tip": "日期要跟你现在的时间比，不是跟课程里的示例比。",
+      "check": "两份都能看到日期和提交说明",
+      "copy": "git -C superpowers log -1 --format='%cs | %s'\ngit -C baoyu-skills log -1 --format='%cs | %s'",
+      "output": "2026-11-03 | Release v7.0.2: ...\n2026-11-19 | feat(baoyu-podcast-summary): ..."
+    },
+    {
+      "title": "轮到你了：填一张评分卡",
+      "say": "把下面模板写进 `评分卡.md`，给三个候选各打一次分。",
+      "stage": "第 3 幕 · 打分",
+      "check": "三列都填了分，并且写出了总分和结论",
+      "detail": "## 一组参考打分\n- frontend-design：来源 2、触发 1、依赖 2、可验证 2、维护 2、冲突 2 = **11**，装。\n- brainstorming：来源 2、触发 1（描述太强势）、依赖 1（本地服务）、可验证 1、维护 2、冲突 1 = **8**，装但观察。\n- baoyu-format：来源 1、触发 2、依赖 1（要 bun/npx）、可验证 2、维护 2、冲突 2 = **10**，装，但它整包 22 个技能，常驻成本高。\n\n## 为什么不是分越高越要装\n分数只帮你排除明显不行的；最后还要问：我这个月真的会用它三次吗？",
+      "copy": "cat > 评分卡.md <<'MD'\n# 技能评分卡（每项 0-2 分）\n\n| 筛子 | 0 分 | 1 分 | 2 分 | frontend-design | brainstorming | baoyu-format |\n| --- | --- | --- | --- | --- | --- | --- |\n| 来源 | 个人新仓库 | 社区高星 | 官方/厂商 | | | |\n| 触发 | 描述模糊 | 说清用途 | 说清何时用+何时不用 | | | |\n| 依赖 | 要 key/联网/装一堆 | 有轻依赖 | 纯说明书 | | | |\n| 可验证 | 没示例 | 有示例 | 有示例+测试脚本 | | | |\n| 维护 | 半年没更新 | 3 个月内 | 1 个月内+有响应 | | | |\n| 冲突 | 和现有技能抢触发 | 部分重叠 | 边界清楚 | | | |\n\n≥8 分装；5-7 分观察；<5 分不装。\nMD\ncat 评分卡.md",
+      "exercise": true
+    },
+    {
+      "title": "决策，然后只装一个",
+      "say": "按评分卡只装一个；装完立刻看它的常驻成本。",
+      "stage": "第 3 幕 · 打分",
+      "tip": "装完先别用；给自己三天试用期，记录触发次数和成功率。",
+      "check": "装上了，并且能说出它常驻占多少 token",
+      "copy": "claude plugin marketplace add obra/superpowers\nclaude plugin install superpowers@superpowers-dev\nclaude plugin details superpowers",
+      "output": "Skills (15)  ...\nAlways-on:   ~706 tok"
+    },
+    {
+      "title": "收个尾",
+      "say": "你已经有一张能反复用的评分卡；以后再看到热门技能，先审再装。",
+      "stage": "第 3 幕 · 打分",
+      "check": "评分卡文件在，且能复述五个筛子",
+      "detail": "## 三天试用期怎么记\n在评分卡下面加三行：触发了几次、成功几次、省了多少分钟。\n三天后没达到「每周至少用一次」，就 disable。\n\n## 迁移任务\n去 SkillsMP 或 Smithery 随便挑一个热门技能，用同一张卡审一遍，别装。",
+      "celebrate": "🎉 你从「看到就装」变成了「先审再装」。"
+    }
+  ]
+}

@@ -59,9 +59,9 @@
     },
     {
       "title": "配置协议和扫描",
-      "say": "在 application.yml 的 spring.ai 下加 mcp 配置。",
+      "say": "在 application.yml 的 spring.ai 下追加 mcp 配置，注意缩进。",
       "stage": "第 1 幕 · 装 MCP",
-      "code": "spring:\n  ai:\n    mcp:\n      server:\n        name: spring-ai-idea\n        version: 1.0.0\n        protocol: MODERN\n        annotation-scanner:\n          enabled: true",
+      "code": "# 找到 application.yml 里已有的 spring.ai，追加下面这段 mcp（不要再写一遍 spring:）\n    mcp:\n      server:\n        name: spring-ai-idea\n        version: 1.0.0\n        protocol: MODERN\n        annotation-scanner:\n          enabled: true",
       "check": "protocol 是 MODERN，annotation-scanner 是 enabled",
       "find": [
         "application.yml",
@@ -69,7 +69,7 @@
         "mcp",
         "配置"
       ],
-      "detail": "## 现代协议\n\n`MODERN` 是 2026-07-28 版协议；客户端要发 `Mcp-Method`、`MCP-Protocol-Version` 和 `_meta`。\n\nannotation-scanner 打开后，`@McpTool` 方法会被自动注册。"
+      "detail": "## 追加，不是覆盖\n\n文件里已经有 `spring.ai.deepseek`；在同一个 `spring.ai` 下加 `mcp`，不要新起一个 `spring:`。\n\nYAML 缩进用空格，不要 Tab。`protocol: MODERN` 决定 `/mcp` 用现代协议。"
     },
     {
       "title": "创建 McpTools",

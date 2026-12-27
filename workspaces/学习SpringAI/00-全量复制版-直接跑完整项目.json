@@ -1,0 +1,188 @@
+{
+  "format_version": 2,
+  "id": "idea-springai-00-full-copy",
+  "title": "全量复制版：直接跑完整项目",
+  "subtitle": "10 步 · 约 20 分钟 · 复制全部文件，逐个体验功能",
+  "level": "入门",
+  "minutes": 20,
+  "intro": "不写代码：把参考实现的全部文件复制成一个新项目，启动后按顺序体验对话、流式、记忆、工具、MCP、RAG、结构化输出。",
+  "pitch": "如果你现在只想先看到完整效果，走这条路线：把整个项目复制过来，启动，然后用 6 个请求把每个功能点一遍。代码一行不用写；想理解每一行怎么来的，再回到手动版。",
+  "goals": [
+    "能复制并启动完整项目",
+    "能逐个验证 6 个核心功能",
+    "知道每个功能对应哪个接口"
+  ],
+  "prereq": [
+    "JDK 21+、Maven",
+    "DeepSeek API key",
+    "参考实现：~/Documents/AI/dongshou/spring-ai-idea-lab"
+  ],
+  "resources": [
+    {
+      "title": "参考实现 README：spring-ai-idea-lab/README.md"
+    },
+    {
+      "title": "手动版：01~07 课"
+    }
+  ],
+  "tags": [
+    "全量复制",
+    "快速体验",
+    "Spring AI"
+  ],
+  "language": "zh",
+  "author": "ai-agent:spring-ai-idea",
+  "updated_at": "2026-11-26",
+  "app": {
+    "name": "终端 + 浏览器",
+    "match": [
+      "terminal",
+      "iterm",
+      "chrome",
+      "safari"
+    ]
+  },
+  "steps": [
+    {
+      "title": "先选路线",
+      "say": "全量版只复制和体验；想自己写代码，走手动版 01~07。",
+      "stage": "第 1 幕 · 复制",
+      "copy": "open ~/Documents/AI/dongshou/coach/workspaces/学习SpringAI/README.md",
+      "check": "知道两条路线：全量复制版 / 手动修改版",
+      "find": [
+        "全量",
+        "手动",
+        "路线"
+      ],
+      "detail": "## 两个版本，同一套功能\n\n- **全量复制版**：复制完整项目，快速看效果；本文。\n- **手动修改版**：01~07 课，从 IDEA 空项目开始，自己写文件和改代码。\n\n全量版不是「偷懒」：它适合先建立整体印象，再回到手动版拆解。"
+    },
+    {
+      "title": "复制整个项目",
+      "say": "运行脚本，把参考实现完整复制到 spring-ai-idea-full。",
+      "stage": "第 1 幕 · 复制",
+      "scaffold": "assets/00-copy-full.sh",
+      "check": "~/Documents/AI/dongshou/spring-ai-idea-full 下有 pom.xml 和 src",
+      "find": [
+        "spring-ai-idea-full",
+        "复制",
+        "脚本"
+      ],
+      "detail": "## 复制了什么\n\n脚本用 rsync 复制 `spring-ai-idea-lab` 的全部源码和资源，排除 target/.idea/.git。\n\n目标目录是 `spring-ai-idea-full`，不会覆盖你手动版的 `spring-ai-idea`。",
+      "warn": "脚本会同步到 spring-ai-idea-full，并删除该目录里多余的旧文件；不要指向你手动版的项目。"
+    },
+    {
+      "title": "启动项目",
+      "say": "设置 key，进入新项目，运行 Spring Boot。",
+      "stage": "第 2 幕 · 启动",
+      "code": "# 换成你的 key；如果桌面有 deepseek code 文件，也可以从那里读\nexport DEEPSEEK_API_KEY=sk-...\ncd ~/Documents/AI/dongshou/spring-ai-idea-full\nmvn spring-boot:run",
+      "output": "Started SpringAiIdeaApplication in ... seconds\n知识库就绪：9 个切片",
+      "check": "看到 Started 和知识库就绪",
+      "find": [
+        "Terminal",
+        "Started",
+        "知识库"
+      ],
+      "detail": "## 这个终端别关\n\n服务占用 8080；再开一个终端发请求。\n\n如果 8080 被占，先停旧进程，或加 `--server.port=8081` 并改后面的地址。"
+    },
+    {
+      "title": "对话",
+      "say": "问一句，确认 /api/chat 能回答。",
+      "stage": "第 2 幕 · 逐个体验",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"用一句话说明 ChatClient\"}'",
+      "output": "{\"sessionId\":\"...\",\"answer\":\"ChatClient 是 Spring AI 的应用层门面...\"}",
+      "check": "返回 answer 是中文解释",
+      "find": [
+        "Terminal",
+        "answer",
+        "ChatClient",
+        "回答"
+      ],
+      "detail": "对应手动版第 01 课：Controller → Service → ChatClient。"
+    },
+    {
+      "title": "流式 + 页面",
+      "say": "打开页面，输入问题，看文字逐个出现。",
+      "stage": "第 2 幕 · 逐个体验",
+      "copy": "open http://localhost:8080",
+      "check": "文字逐步出现，不是整段等出来",
+      "find": [
+        "localhost:8080",
+        "发送"
+      ],
+      "detail": "对应手动版第 02 课：SSE 的 meta/delta/done。"
+    },
+    {
+      "title": "记忆",
+      "say": "同一 sessionId 报名字，再问名字。",
+      "stage": "第 2 幕 · 逐个体验",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"请记住：我叫小明，在学 Spring AI。只回复：好的。\",\"sessionId\":\"full-memory\"}'\n\ncurl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"根据上一轮，我叫什么？只回答名字。\",\"sessionId\":\"full-memory\"}'",
+      "output": "{\"answer\":\"好的。\"...}\n{\"answer\":\"小明\"...}",
+      "check": "第二轮回答包含小明",
+      "find": [
+        "Terminal",
+        "小明",
+        "sessionId"
+      ],
+      "detail": "对应手动版第 03 课：SessionAdvisors + sessionId。"
+    },
+    {
+      "title": "工具调用",
+      "say": "一次问计算和进度，看它调两个工具。",
+      "stage": "第 2 幕 · 逐个体验",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/chat \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"帮我算 (12+8)*3，再查 Spring AI 进度\"}'",
+      "output": "{\"answer\":\"(12+8)*3 = 60；Spring AI 已完成 5 关...\"}",
+      "check": "回答同时有 60 和进度",
+      "find": [
+        "Terminal",
+        "60",
+        "进度"
+      ],
+      "detail": "对应手动版第 04 课：@Tool + ToolCallingAdvisor。"
+    },
+    {
+      "title": "MCP",
+      "say": "列出 MCP 工具，再调一次计算。",
+      "stage": "第 2 幕 · 逐个体验",
+      "code": "curl -s -X POST http://127.0.0.1:8080/mcp \\\n  -H 'Content-Type: application/json' \\\n  -H 'Accept: application/json' \\\n  -H 'Mcp-Method: tools/list' \\\n  -H 'MCP-Protocol-Version: 2026-07-28' \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}'",
+      "output": "{\"result\":{\"tools\":[{\"name\":\"calculate\"...},{\"name\":\"course_progress\"...}]}}",
+      "check": "返回两个工具",
+      "find": [
+        "Terminal",
+        "tools",
+        "calculate",
+        "工具"
+      ],
+      "detail": "对应手动版第 05 课：@McpTool，外部客户端同一套工具。"
+    },
+    {
+      "title": "RAG",
+      "say": "问资料里的问题，看 [1] 引用。",
+      "stage": "第 2 幕 · 逐个体验",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/ask \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"message\":\"RAG 的五个阶段是什么？\"}'",
+      "output": "{\"answer\":\"...导入→切片→向量化→检索→生成。[1]\",\"sources\":[{\"index\":1,...}]}",
+      "check": "answer 有五个阶段和 [1]，sources 有条目",
+      "find": [
+        "Terminal",
+        "五个阶段",
+        "sources"
+      ],
+      "detail": "对应手动版第 06 课：入库、检索、引用。再问一个资料外的问题验证拒答。"
+    },
+    {
+      "title": "收尾：结构化 + 健康",
+      "say": "生成计划、看健康检查，确认所有能力都在。",
+      "stage": "第 3 幕 · 收束",
+      "code": "curl -s -X POST http://127.0.0.1:8080/api/plan \\\n  -H 'Content-Type: application/json' \\\n  -d '{\"goal\":\"两周入门 Spring AI\"}'\n\ncurl -s http://127.0.0.1:8080/api/health",
+      "output": "{\"goal\":\"...\",\"weeks\":[...]}\n{\"status\":\"UP\"}",
+      "check": "plan 有 weeks；health 是 UP",
+      "find": [
+        "Terminal",
+        "weeks",
+        "UP",
+        "计划"
+      ],
+      "celebrate": "🎉 全量版走完了：你已体验对话、流式、记忆、工具、MCP、RAG、结构化输出。想自己写，回到手动版 01。",
+      "detail": "## 两条路线怎么配合\n\n先用全量版看整体，再走手动版拆代码。手动版每门课都有「读代码」步骤，告诉你关键行为什么这么写。"
+    }
+  ]
+}

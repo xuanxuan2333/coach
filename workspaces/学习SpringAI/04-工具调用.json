@@ -56,16 +56,16 @@
     },
     {
       "title": "把工具挂到 assistant",
-      "say": "给 assistantChatClient 加 StudyTools 参数和 defaultTools。",
+      "say": "打开 AiConfig，找到 assistantChatClient，只改参数和链式调用。",
       "stage": "第 1 幕 · 给它一双手",
-      "code": "@Bean\npublic ChatClient assistantChatClient(@Qualifier(\"baseChatClient\") ChatClient base,\n                                      SessionService sessionService,\n                                      StudyTools studyTools) {\n    return base.mutate()\n            .defaultAdvisors(SessionAdvisors.builder(sessionService).build())\n            .defaultTools(studyTools)\n            .build();\n}",
-      "check": "assistantChatClient 方法里有 .defaultTools(studyTools)",
+      "code": "// 文件：src/main/java/dev/dongshou/springai/config/AiConfig.java\n\n// ① import 区新增\nimport dev.dongshou.springai.tools.StudyTools;\n\n// 找到 @Bean assistantChatClient(...) 这个方法，改三处：\n\n// ② 参数末尾加 StudyTools studyTools\npublic ChatClient assistantChatClient(@Qualifier(\"baseChatClient\") ChatClient base,\n                                      SessionService sessionService,\n                                      StudyTools studyTools) {\n    return base.mutate()\n            .defaultAdvisors(SessionAdvisors.builder(sessionService).build())\n            // ③ 链式调用里加这一行\n            .defaultTools(studyTools)\n            .build();\n}",
+      "check": "方法参数有 StudyTools；链式调用有 .defaultTools(studyTools)",
       "find": [
         "AiConfig",
         "defaultTools",
         "工具"
       ],
-      "detail": "## 为什么挂在 assistant 上\n\n`assistantChatClient` 是聊天用的主客户端；工具只影响聊天，不影响结构化输出/RAG 的 base 客户端。\n\n2.x 会自动注册 ToolCallingAdvisor 驱动循环，不用手写 while。"
+      "detail": "## 改动位置\n\n1. import 区加 `StudyTools`；\n2. `assistantChatClient` 的参数列表末尾加 `StudyTools studyTools`；\n3. `.build()` 之前加 `.defaultTools(studyTools)`。\n\n不要新建第二个 ChatClient Bean，也不要把工具挂到 baseChatClient 上。\n\n## 为什么挂 assistant\n\nbase 客户端给结构化输出/RAG 用，不需要工具；assistant 才是聊天主客户端。工具只影响聊天。"
     },
     {
       "title": "读代码：模型怎么申请工具",

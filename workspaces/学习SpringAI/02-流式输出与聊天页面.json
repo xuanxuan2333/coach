@@ -45,31 +45,31 @@
   "steps": [
     {
       "title": "给 ChatService 加 stream",
-      "say": "打开 ChatService，在 chat 下面加一个返回 Flux<String> 的 stream 方法。",
+      "say": "打开 ChatService，只加一个 import 和一个 stream 方法。",
       "stage": "第 1 幕 · 后端流式",
-      "code": "package dev.dongshou.springai.chat;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.stereotype.Service;\n\nimport reactor.core.publisher.Flux;\n\n@Service\npublic class ChatService {\n\n    private final ChatClient chatClient;\n\n    public ChatService(ChatClient.Builder builder) {\n        this.chatClient = builder.build();\n    }\n\n    public String chat(String message) {\n        return chatClient.prompt().user(message).call().content();\n    }\n\n    public Flux<String> stream(String message) {\n        return chatClient.prompt().user(message).stream().content();\n    }\n}",
-      "check": "类里有 chat() 和 stream() 两个方法",
+      "code": "// 文件：src/main/java/dev/dongshou/springai/chat/ChatService.java\n\n// ① 在 import 区补这一行\nimport reactor.core.publisher.Flux;\n\n// ② 在 chat(String message) 方法下面，新增这个方法\npublic Flux<String> stream(String message) {\n    return chatClient.prompt()\n            .user(message)\n            .stream()\n            .content();\n}",
+      "check": "chat() 下面多出 stream()，import 区有 reactor.core.publisher.Flux",
       "find": [
         "ChatService",
         "stream",
         "Flux",
         "服务"
       ],
-      "detail": "## call 和 stream\n\n`call()` 等模型生成完整段再返回；`stream()` 返回 `Flux<String>`，每个元素是一小段文本。\n\nController 把 Flux 直接返回，Spring MVC 会用异步请求处理，不会占住 Tomcat 线程。"
+      "detail": "## 只改两个地方\n\n1. import 区加 `Flux`；\n2. 在 `chat()` 方法下面加 `stream()`。\n\n不要动原来的 `chat()`，也不要重写整个类。\n\n## 为什么位置重要\n\n`stream()` 和 `chat()` 是同一个类的两个平级方法，都依赖 `chatClient` 字段。放在 `chat()` 下面，读代码时一眼能看出「同步/流式」两种调用方式。"
     },
     {
       "title": "给 Controller 加 SSE 接口",
-      "say": "把 ChatController 换成下面这版，新增 /api/chat/stream。",
+      "say": "打开 ChatController，加 3 段：import、stream 方法、event 助手方法。",
       "stage": "第 1 幕 · 后端流式",
-      "code": "package dev.dongshou.springai.chat;\n\nimport java.time.Duration;\nimport java.util.Map;\nimport java.util.UUID;\n\nimport org.springframework.http.MediaType;\nimport org.springframework.http.codec.ServerSentEvent;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PostMapping;\nimport org.springframework.web.bind.annotation.RequestBody;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n\nimport jakarta.validation.Valid;\nimport reactor.core.publisher.Flux;\n\n@RestController\n@RequestMapping(\"/api\")\npublic class ChatController {\n\n    private final ChatService chatService;\n\n    public ChatController(ChatService chatService) {\n        this.chatService = chatService;\n    }\n\n    @PostMapping(\"/chat\")\n    public Map<String, String> chat(@RequestBody @Valid ChatRequest request) {\n        return Map.of(\"answer\", chatService.chat(request.message()));\n    }\n\n    @PostMapping(value = \"/chat/stream\", produces = MediaType.TEXT_EVENT_STREAM_VALUE)\n    public Flux<ServerSentEvent<String>> stream(@RequestBody @Valid ChatRequest request) {\n        String sessionId = UUID.randomUUID().toString();\n        Flux<ServerSentEvent<String>> meta = Flux.just(event(\"meta\",\n                \"{\\\"sessionId\\\":\\\"\" + sessionId + \"\\\"}\"));\n        Flux<ServerSentEvent<String>> deltas = chatService.stream(request.message())\n                .map(token -> event(\"delta\", token));\n        return Flux.concat(meta, deltas, Flux.just(event(\"done\", \"\")))\n                .timeout(Duration.ofSeconds(120));\n    }\n\n    @GetMapping(\"/health\")\n    public Map<String, String> health() {\n        return Map.of(\"status\", \"UP\");\n    }\n\n    private ServerSentEvent<String> event(String name, String data) {\n        return ServerSentEvent.<String>builder().event(name).data(data).build();\n    }\n}",
-      "check": "看到 produces = TEXT_EVENT_STREAM_VALUE 和 Flux.concat",
+      "code": "// 文件：src/main/java/dev/dongshou/springai/chat/ChatController.java\n\n// ① 在 import 区补这些\nimport java.time.Duration;\nimport java.util.UUID;\nimport org.springframework.http.MediaType;\nimport org.springframework.http.codec.ServerSentEvent;\nimport reactor.core.publisher.Flux;\n\n// ② 在 chat(...) 方法下面新增\n@PostMapping(value = \"/chat/stream\", produces = MediaType.TEXT_EVENT_STREAM_VALUE)\npublic Flux<ServerSentEvent<String>> stream(@RequestBody @Valid ChatRequest request) {\n    String sessionId = UUID.randomUUID().toString();\n    Flux<ServerSentEvent<String>> meta = Flux.just(event(\"meta\",\n            \"{\\\"sessionId\\\":\\\"\" + sessionId + \"\\\"}\"));\n    Flux<ServerSentEvent<String>> deltas = chatService.stream(request.message())\n            .map(token -> event(\"delta\", token));\n    return Flux.concat(meta, deltas, Flux.just(event(\"done\", \"\")))\n            .timeout(Duration.ofSeconds(120));\n}\n\n// ③ 在类末尾（health 方法下面）新增这个小工具\nprivate ServerSentEvent<String> event(String name, String data) {\n    return ServerSentEvent.<String>builder().event(name).data(data).build();\n}",
+      "check": "Controller 里新增 stream() 和 event()；原 chat()/health() 没被删",
       "find": [
         "ChatController",
         "/chat/stream",
         "ServerSentEvent",
         "控制器"
       ],
-      "detail": "## 事件顺序\n\n`meta` 先给 sessionId，`delta` 是正文片段，`done` 结束。\n\n前端拿到 meta 就能在生成过程中保存会话；只靠最后一段返回，中途刷新就丢了。"
+      "detail": "## 三处改动，别整文件替换\n\n1. **import 区**：加 5 个 import；\n2. **chat() 下面**：加 `stream()` 方法；\n3. **health() 下面**：加 `event()` 小工具。\n\n原来的 `chat()` 和 `health()` 保持不动。\n\n## 为什么拆出 event()\n\n同一套 SSE 包装会被 meta/delta/done 用三次。抽一个 3 行方法，比复制三遍 builder 更不容易写错。"
     },
     {
       "title": "读代码：SSE 是怎么拼出来的",

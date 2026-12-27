@@ -110,17 +110,17 @@
     },
     {
       "title": "装配 RAG Bean",
-      "say": "把 AiConfig 换成最终版，加上 EmbeddingModel 和 VectorStore。",
+      "say": "打开 AiConfig，加 import 和两个 @Bean，不要重写整个文件。",
       "stage": "第 1 幕 · 建知识库",
-      "code": "package dev.dongshou.springai.config;\n\nimport java.io.IOException;\n\nimport org.springframework.ai.chat.client.ChatClient;\nimport org.springframework.ai.embedding.EmbeddingModel;\nimport org.springframework.ai.session.DefaultSessionService;\nimport org.springframework.ai.session.InMemorySessionRepository;\nimport org.springframework.ai.session.SessionService;\nimport org.springframework.ai.session.advisor.SessionAdvisors;\nimport org.springframework.ai.vectorstore.SimpleVectorStore;\nimport org.springframework.ai.vectorstore.VectorStore;\nimport org.springframework.beans.factory.annotation.Qualifier;\nimport org.springframework.beans.factory.annotation.Value;\nimport org.springframework.context.annotation.Bean;\nimport org.springframework.context.annotation.Configuration;\nimport org.springframework.core.io.Resource;\n\nimport dev.dongshou.springai.rag.HashingEmbeddingModel;\nimport dev.dongshou.springai.tools.StudyTools;\n\n@Configuration\npublic class AiConfig {\n\n    @Bean\n    public ChatClient baseChatClient(ChatClient.Builder builder,\n                                     @Value(\"classpath:prompts/system.md\") Resource persona) throws IOException {\n        return builder.defaultSystem(persona).build();\n    }\n\n    @Bean\n    public ChatClient assistantChatClient(@Qualifier(\"baseChatClient\") ChatClient base,\n                                          SessionService sessionService,\n                                          StudyTools studyTools) {\n        return base.mutate()\n                .defaultAdvisors(SessionAdvisors.builder(sessionService).build())\n                .defaultTools(studyTools)\n                .build();\n    }\n\n    @Bean\n    public EmbeddingModel embeddingModel() {\n        return new HashingEmbeddingModel(512);\n    }\n\n    @Bean\n    public VectorStore vectorStore(EmbeddingModel embeddingModel) {\n        return SimpleVectorStore.builder(embeddingModel).build();\n    }\n\n    @Bean\n    public SessionService sessionService() {\n        return DefaultSessionService.builder()\n                .sessionRepository(InMemorySessionRepository.builder().build())\n                .build();\n    }\n}\n",
-      "check": "AiConfig 里有 embeddingModel 和 vectorStore 两个 @Bean",
+      "code": "// 文件：src/main/java/dev/dongshou/springai/config/AiConfig.java\n\n// ① import 区新增\nimport org.springframework.ai.embedding.EmbeddingModel;\nimport org.springframework.ai.vectorstore.SimpleVectorStore;\nimport org.springframework.ai.vectorstore.VectorStore;\nimport dev.dongshou.springai.rag.HashingEmbeddingModel;\n\n// ② 在 sessionService() 方法下面新增两个 Bean\n@Bean\npublic EmbeddingModel embeddingModel() {\n    return new HashingEmbeddingModel(512);\n}\n\n@Bean\npublic VectorStore vectorStore(EmbeddingModel embeddingModel) {\n    return SimpleVectorStore.builder(embeddingModel).build();\n}",
+      "check": "AiConfig 新增 embeddingModel() 和 vectorStore() 两个 @Bean，已有 Bean 保留",
       "find": [
         "AiConfig",
         "EmbeddingModel",
         "VectorStore",
         "配置"
       ],
-      "detail": "## 依赖注入\n\nKbIngestService 注入 VectorStore；RagService 也注入 VectorStore；ChatService 不直接碰向量库。\n\n换实现只改 AiConfig。"
+      "detail": "## 只加不换\n\n- import 区加 4 个类；\n- 在 `sessionService()` 下面加两个 `@Bean`；\n- 原来的 `baseChatClient`、`assistantChatClient`、`sessionService` 一个字都不改。\n\n## 为什么放这里\n\n`KbIngestService` 和 `RagService` 都注入 `VectorStore`；换向量库实现时只改这一个 Bean，业务代码不动。"
     },
     {
       "title": "写一篇知识库文档",

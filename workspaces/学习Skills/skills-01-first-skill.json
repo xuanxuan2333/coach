@@ -1,0 +1,173 @@
+{
+  "format_version": 2,
+  "language": "zh",
+  "author": "ai-agent:skills",
+  "updated_at": "2026-12-02",
+  "app": {
+    "name": "终端 + Claude Code",
+    "match": [
+      "terminal",
+      "iterm",
+      "claude",
+      "warp"
+    ]
+  },
+  "id": "skills-01-first-skill",
+  "title": "Skills 入门：装上第一个技能，做一张能发人的页面",
+  "subtitle": "12 步 · 约 15 分钟 · Claude Code + 官方 frontend-design",
+  "level": "入门",
+  "minutes": 15,
+  "intro": "装一个官方技能，用一句话生成落地页，再学会看它的成本、关掉它。",
+  "pitch": "网上几万个 skill，先别急着收藏。15 分钟装一个官方技能，让它给你做一张真能发人的落地页；顺便看清它装在哪、怎么被触发、占多少 token、怎么关掉。",
+  "goals": [
+    "把 Anthropic 官方技能仓库加进 Claude Code",
+    "用 frontend-design 生成并打开一个落地页",
+    "看懂技能的常驻成本和触发方式",
+    "不用时能关掉，不占每个会话的上下文"
+  ],
+  "prereq": [
+    "已经装好 Claude Code，并能正常对话",
+    "终端能访问 GitHub（第一次要克隆仓库）",
+    "一个想介绍的小项目；没有就用示例里的「AI 陪练」"
+  ],
+  "resources": [
+    {
+      "title": "Anthropic 官方 skills 仓库",
+      "url": "https://github.com/anthropics/skills"
+    },
+    {
+      "title": "Claude Code 插件与技能文档",
+      "url": "https://docs.claude.com/en/docs/claude-code"
+    }
+  ],
+  "tags": [
+    "Claude Code",
+    "Skills",
+    "frontend-design",
+    "入门"
+  ],
+  "steps": [
+    {
+      "title": "打开终端",
+      "say": "打开 **终端**（Terminal）。后面所有命令都在这里敲，复制粘贴就行。",
+      "stage": "第 1 幕 · 装",
+      "tip": "命令前的 `$` 不用复制；粘贴后按回车。",
+      "check": "看到一行以 `%` 或 `$` 结尾的提示符",
+      "find": [
+        "Terminal",
+        "终端",
+        "zsh"
+      ]
+    },
+    {
+      "title": "确认 Claude Code 在",
+      "say": "先确认工具在：输入 `claude --version`，看到版本号再往下。",
+      "stage": "第 1 幕 · 装",
+      "tip": "版本号跟你不一样没关系，2.0 以上都支持插件。",
+      "warn": "提示 command not found，就先装好 Claude Code，别继续。",
+      "check": "输出里有 Claude Code 和版本号",
+      "copy": "claude --version",
+      "output": "2.1.236 (Claude Code)"
+    },
+    {
+      "title": "建一个实验目录",
+      "say": "建一个专门放实验的文件夹，以后每门课一个子目录。",
+      "stage": "第 1 幕 · 装",
+      "tip": "`~` 就是你的用户目录，别手动拼路径。",
+      "check": "输入 `pwd`，显示 /Users/你的用户名/skills-lab/01-landing",
+      "copy": "mkdir -p ~/skills-lab/01-landing && cd ~/skills-lab/01-landing"
+    },
+    {
+      "title": "加官方技能市场",
+      "say": "把 Anthropic 官方技能仓库加进来；只加一次，以后不用再加。",
+      "stage": "第 1 幕 · 装",
+      "tip": "第一次会克隆仓库，等十几秒；卡住就回车重试。",
+      "warn": "提示已经存在，说明你加过了，直接下一步。",
+      "check": "看到 Successfully added marketplace",
+      "copy": "claude plugin marketplace add anthropics/skills",
+      "output": "✔ Successfully added marketplace: anthropic-agent-skills"
+    },
+    {
+      "title": "装示例技能包",
+      "say": "装 `example-skills`，里面有 12 个技能，包括做页面的 `frontend-design`。",
+      "stage": "第 1 幕 · 装",
+      "tip": "装过一次再装会提示 already installed，不用管。",
+      "check": "看到 Successfully installed",
+      "copy": "claude plugin install example-skills@anthropic-agent-skills",
+      "output": "✔ Successfully installed plugin: example-skills@anthropic-agent-skills (scope: user)"
+    },
+    {
+      "title": "看它装了什么",
+      "say": "输入下面这条，看技能清单，以及它「常驻占多少 token」。",
+      "stage": "第 2 幕 · 用",
+      "tip": "记住这个数字，最后一步会用它做取舍。",
+      "check": "列表里有 frontend-design，并且看到 Always-on 的 token 数",
+      "detail": "## 这三个数字怎么看\n- **Skills (12)**：这个包里有 12 个技能，装一次全都在。\n- **Always-on ~939 tok**：每个会话开始都要带上的「目录」，不触发也花钱。\n- **on-invoke**：真正用到某个技能时才读全文，比如 frontend-design 约 2.3k。\n\n## 为什么要在意\n装 10 个包，常驻成本会叠加；技能之间还会抢触发。先装一个，用完再决定留不留。",
+      "copy": "claude plugin details example-skills",
+      "output": "Skills (12)  ... frontend-design ...\nAlways-on:   ~939 tok"
+    },
+    {
+      "title": "开一个 Claude 会话",
+      "say": "在当前目录启动 Claude Code；第一次会问是否信任这个文件夹，选 Yes。",
+      "stage": "第 2 幕 · 用",
+      "tip": "退出会话按两次 `Ctrl+C`，或输入 `/exit`。",
+      "check": "出现输入框，底部有 `? for shortcuts`",
+      "copy": "claude",
+      "find": [
+        "Claude Code",
+        "终端",
+        "esc to interrupt"
+      ]
+    },
+    {
+      "title": "让它用技能做页面",
+      "say": "把需求说清楚：给谁、做什么、什么风格、存哪个文件。点名技能更稳。",
+      "stage": "第 2 幕 · 用",
+      "tip": "不点名也可能自动触发；点名是为了第一次就能看到效果。",
+      "warn": "如果提示 Connection lost，重开会话说「继续」，或重跑一次；已生成的文件不会丢。",
+      "check": "它开始写文件，最后目录里出现 index.html",
+      "detail": "## 它为什么知道要用 frontend-design\n每个技能开头有一段 `description`，写清「什么时候用」。Claude 先看这份目录判断像不像，再读全文。\n\n## 点名 vs 自动\n点名最稳，适合第一次验证；熟了以后直接说需求，它也会自己挑。\n\n## 还能用在哪\n落地页、作品集、活动页、后台 dashboard 的视觉方向，都是同一套流程。",
+      "copy": "用 frontend-design 技能，给我的「AI 陪练」项目做一张单页落地页。受众是刚开始学编程的人；风格要像一本纸质杂志，不要紫色渐变。保存为 index.html。"
+    },
+    {
+      "title": "打开看结果",
+      "say": "退出会话，用系统浏览器打开刚生成的页面。",
+      "stage": "第 3 幕 · 验",
+      "tip": "页面丑不要紧，先看结构；下一步再改。",
+      "check": "浏览器打开一张完整页面，标题、正文、按钮都在",
+      "copy": "open index.html"
+    },
+    {
+      "title": "轮到你了：换一个风格",
+      "say": "再开 `claude`，让它把同一页改成「深色、等宽字体、像终端」。只改风格，别改内容。",
+      "stage": "第 3 幕 · 验",
+      "check": "页面变深色，文案和结构没被重写",
+      "detail": "## 参考答案\n在会话里输入：`只改样式：深色背景、等宽字体、像终端界面；文案和结构保持不动。`\n\n## 为什么\n一次只改一个变量，你才看得出是哪个指令起了作用；也能防止它顺手重写内容。",
+      "celebrate": "你已经完成一次「技能调用 → 产出 → 验收」的闭环。",
+      "find": [
+        "Claude Code",
+        "终端",
+        "index.html"
+      ],
+      "exercise": true
+    },
+    {
+      "title": "关掉技能，看成本",
+      "say": "用 `claude plugin disable example-skills` 关掉，再看常驻成本。",
+      "stage": "第 3 幕 · 验",
+      "tip": "不用的包就关，别让 12 个技能一直占着每个会话的上下文。",
+      "warn": "关掉后 frontend-design 就不能用了；要恢复用 `claude plugin enable example-skills`。",
+      "check": "`claude plugin list` 里 example-skills 变成 disabled",
+      "copy": "claude plugin disable example-skills",
+      "output": "✔ Successfully disabled plugin: example-skills (scope: user)"
+    },
+    {
+      "title": "收个尾",
+      "say": "今天你装、用、验、关了一整轮。下次看到「热门 skill」，先问：我缺的是这个能力吗？",
+      "stage": "第 3 幕 · 验",
+      "check": "能说出这个技能「装在哪、怎么触发、怎么关」",
+      "detail": "## 迁移任务\n把 index.html 换成你的简历或作品集，用同一句话再生成一版，比较两版差异。\n\n## 下一课\n想马上试试「文档三件套」，去学第 02 课；想先学会挑，去学第 03 课。",
+      "celebrate": "🎉 你已经有了一套可复用的试技能流程：装 → 触发 → 验收 → 关。"
+    }
+  ]
+}

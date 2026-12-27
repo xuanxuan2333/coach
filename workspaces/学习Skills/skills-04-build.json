@@ -1,0 +1,164 @@
+{
+  "format_version": 2,
+  "language": "zh",
+  "author": "ai-agent:skills",
+  "updated_at": "2026-12-02",
+  "app": {
+    "name": "终端 + Claude Code",
+    "match": [
+      "terminal",
+      "iterm",
+      "claude",
+      "warp"
+    ]
+  },
+  "id": "skills-04-build",
+  "title": "造自己的技能：把周报变成一句话",
+  "subtitle": "12 步 · 约 25 分钟 · 亲手写一个 SKILL.md",
+  "level": "进阶",
+  "minutes": 25,
+  "intro": "写一个只属于你的 weekly-report 技能，在新会话里验证它真的会被触发。",
+  "pitch": "每周五都要把零散记录整理成周报？把这套规矩写成技能，以后一句话就触发。你会亲手写 SKILL.md，再在新会话里验证它真的被用上。",
+  "goals": [
+    "写一个带 name / description 的 SKILL.md",
+    "让技能在新会话里自动触发，也能显式调用",
+    "用 references/ 放示例，控制每次读多少",
+    "给技能加规则、加开关、做备份"
+  ],
+  "prereq": [
+    "完成第 01 课，知道技能目录在哪",
+    "会用 `mkdir`、`cat`、`cp` 三个命令",
+    "一份真实的零散周记（没有就现编四条）"
+  ],
+  "resources": [
+    {
+      "title": "Anthropic 官方 skill-creator",
+      "url": "https://github.com/anthropics/skills/tree/main/skills/skill-creator"
+    },
+    {
+      "title": "Agent Skills 规范",
+      "url": "https://agentskills.io/"
+    }
+  ],
+  "tags": [
+    "Claude Code",
+    "Skills",
+    "SKILL.md",
+    "自建"
+  ],
+  "steps": [
+    {
+      "title": "建技能目录",
+      "say": "个人技能放在 `~/.claude/skills/`，一个技能一个文件夹，名字用短横线。",
+      "stage": "第 1 幕 · 写",
+      "tip": "目录名和 `name` 保持一致，排错时少一个变量。",
+      "check": "`pwd` 显示 /Users/你的用户名/.claude/skills/weekly-report",
+      "copy": "mkdir -p ~/.claude/skills/weekly-report && cd ~/.claude/skills/weekly-report"
+    },
+    {
+      "title": "写最小可用的 SKILL.md",
+      "say": "只写三块：frontmatter、输出格式、规则。先跑通，再变复杂。",
+      "stage": "第 1 幕 · 写",
+      "tip": "description 要写用户真会说的词：周报、工作汇报，而不只是 report。 官方 example-skills 里有 skill-creator，可以先生成初稿；这门课手写，是为了让你看懂每一块。",
+      "warn": "`name` 必须小写、用短横线；写成 WeeklyReport 可能加载不了。",
+      "check": "打印出完整的 SKILL.md，frontmatter 三横线成对",
+      "copy": "cat > SKILL.md <<'MD'\n---\nname: weekly-report\ndescription: Use when the user asks for a weekly report, 周报, 工作汇报, or pastes scattered notes and asks to organize them into a report. Do not use for daily standups.\n---\n\n# 周报\n\n把零散记录整理成固定格式的周报。\n\n## 输出格式\n1. 本周完成：3-5 条，动词开头，带结果\n2. 问题与风险：没有就写「无」\n3. 下周计划：3 条，带优先级\n\n## 规则\n- 只使用用户给的事实，不编数字\n- 缺少项目名或日期时，先问再写\n- 每条不超过两行\nMD\ncat SKILL.md"
+    },
+    {
+      "title": "看一眼目录结构",
+      "say": "技能就是一个文件夹；现在里面只有一份说明书。",
+      "stage": "第 1 幕 · 写",
+      "tip": "以后加脚本、示例，都放在这个文件夹里，路径写相对路径。",
+      "check": "只输出一个 SKILL.md 的路径",
+      "copy": "find ~/.claude/skills/weekly-report -type f"
+    },
+    {
+      "title": "新开一个会话",
+      "say": "退出旧会话，重开一个；一定要新会话，旧会话不会重新扫技能目录。",
+      "stage": "第 2 幕 · 验",
+      "tip": "技能只在会话启动时加载；改完 SKILL.md 也要重开。",
+      "check": "出现输入框，工作目录是 ~/.claude/skills/weekly-report",
+      "copy": "claude",
+      "find": [
+        "Claude Code",
+        "终端",
+        "esc to interrupt"
+      ]
+    },
+    {
+      "title": "不点名，直接说需求",
+      "say": "把四条零散记录一次贴进去，别提醒它用技能，看它会不会自己用。",
+      "stage": "第 2 幕 · 验",
+      "warn": "如果它编造你没说过的数字，直接指出：只使用我给的事实。",
+      "check": "输出分成三块：完成、问题、计划；标题措辞接近即可",
+      "copy": "帮我写这周周报：周一修了登录 bug；周三跟设计对了首页；周四上线前发现支付回调问题，已修；下周准备做权限。"
+    },
+    {
+      "title": "没触发？改描述",
+      "say": "如果它乱写，说明没触发；让它读 SKILL.md，把 description 改得像你会说的话。",
+      "stage": "第 2 幕 · 验",
+      "tip": "第 5 步已经按格式输出就跳过这步；改完要退出会话再重开。",
+      "check": "description 里出现了「周报」「工作汇报」这类词",
+      "detail": "## 为什么是 description\n技能靠 description 被挑中，不靠文件名。把「周报 / 工作汇报 / 零散记录」这些用户原话写进去，命中率立刻不一样。\n\n## 好描述的三段\n做什么 + 什么时候用 + 什么时候别用（Do not use for ...）。",
+      "copy": "我的周报技能好像没触发。读一下 ~/.claude/skills/weekly-report/SKILL.md，只改 description 那一行，改得更像用户会说的话，然后告诉我改了什么。"
+    },
+    {
+      "title": "显式调用一次",
+      "say": "在会话里输入 `/weekly-report`，看技能能不能被直接叫起来。",
+      "stage": "第 2 幕 · 验",
+      "tip": "斜杠调用最稳，适合演示和排错；日常还是靠自动触发。",
+      "check": "它加载了技能，并按三段式回答",
+      "copy": "/weekly-report",
+      "find": [
+        "Claude Code",
+        "终端",
+        "weekly-report"
+      ]
+    },
+    {
+      "title": "加一份示例，控制读取量",
+      "say": "把一份写好的周报放进 `references/`，SKILL.md 只指路，不把全文塞进去。",
+      "stage": "第 3 幕 · 加固",
+      "check": "`find . -type f` 里多了 references/example.md",
+      "detail": "## 这就是渐进披露\nSKILL.md 是目录和规矩，示例放 references。\n只有真的写周报时才读示例，平时不占上下文。",
+      "copy": "cd ~/.claude/skills/weekly-report && mkdir -p references\ncat > references/example.md <<'MD'\n## 本周完成\n- 修完登录页在 Safari 下的白屏，回归通过\n- 和设计对齐首页改版，输出 3 个待定项\n\n## 问题与风险\n- 支付回调偶发超时，已加日志，下周继续跟\n\n## 下周计划\n- P0 权限模块联调\n- P1 支付超时复盘\n- P2 首页改版走查\nMD\ncd ~/.claude/skills/weekly-report && cat >> SKILL.md <<'MD'\n\n## 参考\n写之前先看 `references/example.md` 的语气和密度。\nMD"
+    },
+    {
+      "title": "轮到你了：加一个「按项目分组」",
+      "say": "给技能加个开关：用户说「按项目」时，三段里每条前面加项目名。",
+      "stage": "第 3 幕 · 加固",
+      "check": "新会话里说「按项目写」时，每条前面有项目名；不说时格式不变",
+      "detail": "## 参考答案\n在 SKILL.md 的「规则」里加一行：\n`- 用户说「按项目」时，每条前面加「项目名：」；没说就按时间顺序。`\n\n## 为什么\n开关要写成「条件 + 行为」，不要写「灵活处理」；模糊指令会让它每次都猜。",
+      "find": [
+        "Claude Code",
+        "终端",
+        "SKILL.md"
+      ],
+      "exercise": true
+    },
+    {
+      "title": "补一条防编造规则",
+      "say": "再加一条：缺日期或项目名就先问，不要自己补。",
+      "stage": "第 3 幕 · 加固",
+      "tip": "规则要短、可执行；一条规则只做一件事。",
+      "check": "最后一行是这条新规则",
+      "copy": "cat >> SKILL.md <<'MD'\n- 缺日期、项目名或数字时，先列出来问用户；不要猜\nMD\ntail -5 SKILL.md"
+    },
+    {
+      "title": "备份你的技能",
+      "say": "把技能复制到 `~/skills-lab`，换电脑或分享给同事时直接拿走。",
+      "stage": "第 3 幕 · 加固",
+      "tip": "以后改坏了，用备份覆盖回去就行。",
+      "check": "`ls ~/skills-lab/weekly-report-backup` 能看到 SKILL.md",
+      "copy": "mkdir -p ~/skills-lab && cp -r ~/.claude/skills/weekly-report ~/skills-lab/weekly-report-backup"
+    },
+    {
+      "title": "收个尾",
+      "say": "你写了一个真能干活的技能：有触发、有格式、有示例、有防编造。",
+      "stage": "第 3 幕 · 加固",
+      "check": "能说出 SKILL.md 里每一块的作用",
+      "detail": "## 迁移任务\n把同一套结构套到「会议纪要」「面试复盘」「周报英文版」，各建一个技能目录。\n\n## 什么时候不该造技能\n只用一次的任务，写一段提示词就够了；技能是给「每周都要做」的事准备的。",
+      "celebrate": "🎉 你从「用别人的技能」走到「造自己的技能」。"
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "format_version": 2,
+  "language": "zh",
+  "author": "ai-agent:skills",
+  "updated_at": "2026-12-02",
+  "app": {
+    "name": "终端 + Claude Code",
+    "match": [
+      "terminal",
+      "iterm",
+      "claude",
+      "warp"
+    ]
+  },
+  "id": "skills-06-plan",
+  "title": "组合技：让 AI 先想清楚，再动手",
+  "subtitle": "11 步 · 约 20 分钟 · brainstorming + writing-plans",
+  "level": "进阶",
+  "minutes": 20,
+  "intro": "用 superpowers 的两个技能，把「我有个想法」变成一份能执行的计划。",
+  "pitch": "大多数翻车不是做得不好，是一开始就没想清楚。这一课装 superpowers，用 brainstorming 把想法问透，再用 writing-plans 拆成能执行的计划。",
+  "goals": [
+    "装 superpowers，认识 15 个方法论技能",
+    "用 brainstorming 让 AI 先提问，而不是直接给方案",
+    "用 writing-plans 产出带验收标准的计划",
+    "用 verification-before-completion 做最后检查"
+  ],
+  "prereq": [
+    "完成第 01 课，知道 `claude plugin` 怎么用",
+    "一个还没想清楚的小想法：工具、活动、课程都行",
+    "不需要写代码；这一课练的是把问题想清楚"
+  ],
+  "resources": [
+    {
+      "title": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers"
+    },
+    {
+      "title": "Anthropic 官方 skills",
+      "url": "https://github.com/anthropics/skills"
+    }
+  ],
+  "tags": [
+    "Claude Code",
+    "Skills",
+    "superpowers",
+    "方法论"
+  ],
+  "steps": [
+    {
+      "title": "装 superpowers",
+      "say": "加市场并安装；这个包有 15 个技能，偏方法论。",
+      "stage": "第 1 幕 · 装",
+      "check": "`claude plugin list` 里有 superpowers",
+      "copy": "claude plugin marketplace add obra/superpowers\nclaude plugin install superpowers@superpowers-dev",
+      "output": "✔ Successfully added marketplace: superpowers-dev\n✔ Successfully installed plugin: superpowers@superpowers-dev (scope: user)"
+    },
+    {
+      "title": "看 15 个技能",
+      "say": "认准三个名字：brainstorming、writing-plans、verification-before-completion。",
+      "stage": "第 1 幕 · 装",
+      "check": "清单里能看到这三个技能",
+      "detail": "## 这三个怎么配合\n- brainstorming：先把问题问清楚，产出 spec；\n- writing-plans：把 spec 拆成有顺序、有验收的任务；\n- verification-before-completion：交付前检查有没有漏。\n\n## 为什么按顺序\n没 spec 就写计划，计划一定是空的；没计划就动手，做到一半才发现方向错了。",
+      "copy": "claude plugin details superpowers",
+      "output": "Skills (15)  brainstorming, writing-plans, ...\nAlways-on:   ~706 tok"
+    },
+    {
+      "title": "建目录，写下想法",
+      "say": "把脑子里那句话写成一个文件；越具体，后面问得越准。",
+      "stage": "第 2 幕 · 想清楚",
+      "check": "`cat idea.md` 能看到四条约束",
+      "copy": "mkdir -p ~/skills-lab/06-plan && cd ~/skills-lab/06-plan\ncat > idea.md <<'MD'\n我想做一个给 5 人小团队用的「周报助手」：\n- 每个人周五下午丢零散记录进来\n- 自动整理成统一格式\n- 能按项目汇总\n- 不要做成一个完整 SaaS，先能用一周\nMD\ncat idea.md"
+    },
+    {
+      "title": "开一个会话",
+      "say": "在想法文件旁边启动 Claude Code；下一步再发头脑风暴指令。",
+      "stage": "第 2 幕 · 想清楚",
+      "check": "会话启动，当前目录是 06-plan",
+      "copy": "claude",
+      "find": [
+        "Claude Code",
+        "终端",
+        "esc to interrupt"
+      ]
+    },
+    {
+      "title": "发出头脑风暴指令",
+      "say": "把「先问再做」说死；不然它三秒钟就给你一份看起来很全的方案。",
+      "stage": "第 2 幕 · 想清楚",
+      "tip": "它问得越具体，后面的计划越省事；答不上来就说「不知道，你给两个选项」。",
+      "check": "它开始提问，而不是直接列功能清单",
+      "copy": "用 brainstorming 技能帮我想清楚 idea.md 里的周报助手。一次只问我一个问题，等我回答再问下一个；先别给方案。"
+    },
+    {
+      "title": "回答三轮，看它收敛",
+      "say": "回答三个问题：给谁用、最痛的一步、这一周只做什么。",
+      "stage": "第 2 幕 · 想清楚",
+      "check": "问题从「目标」逐步收到「范围」和「验收」",
+      "detail": "## 好问题的样子\n- 谁每周真的会用？\n- 现在这一步要花多久？\n- 这一周只做哪一件事，你就算成功？\n\n## 不好的信号\n它开始列「用户管理、权限、通知、报表」——这是在给方案，不是在帮你想。",
+      "find": [
+        "Claude Code",
+        "终端",
+        "brainstorming"
+      ]
+    },
+    {
+      "title": "收敛成一页 spec",
+      "say": "让它把刚才的结论写成目标、用户、不做什么、验收标准。",
+      "stage": "第 3 幕 · 拆计划",
+      "tip": "「不做什么」比「做什么」更重要；没有它，范围一定膨胀。",
+      "check": "spec.md 只有四块，验收标准能一条条打勾",
+      "copy": "把刚才的结论写成 spec.md，只要四块：目标、用户、这周不做什么、验收标准。不要新增没讨论过的内容。"
+    },
+    {
+      "title": "让 writing-plans 拆任务",
+      "say": "用第二个技能，把 spec 拆成有顺序、有验收的任务。",
+      "stage": "第 3 幕 · 拆计划",
+      "check": "每个任务都有验收，且标了顺序",
+      "detail": "## 一份好计划的四个特征\n1. 任务小到半天能做完；\n2. 每个任务都有「怎么算做完」；\n3. 有顺序，知道先做哪个；\n4. 写了最大的风险，而不是「无风险」。",
+      "copy": "用 writing-plans 技能，把 spec.md 拆成 plan.md：任务、顺序、每个任务的验收、最大风险。任务要能在半天内做完。"
+    },
+    {
+      "title": "轮到你了：改一个任务",
+      "say": "挑 plan.md 里最模糊的一个任务，把它改成「能验收」的写法。",
+      "stage": "第 3 幕 · 拆计划",
+      "check": "改完的任务有输入、输出、验收三步",
+      "detail": "## 参考答案\n把「做周报模板」改成：\n`输入：5 条零散记录；输出：三段式 Markdown；验收：5 条都能归到某一段，没有编造数字。`\n\n## 为什么\n「做模板」没法验收，「输入→输出→验收」才能判断做完没有。",
+      "find": [
+        "Claude Code",
+        "终端",
+        "plan.md"
+      ],
+      "exercise": true
+    },
+    {
+      "title": "交付前检查一遍",
+      "say": "用第三个技能检查 plan.md：任务、验收、风险有没有漏。",
+      "stage": "第 3 幕 · 拆计划",
+      "tip": "检查技能只找问题；改不改由你决定。",
+      "check": "它列出 1-3 条缺口，而不是重写整份计划",
+      "celebrate": "🎉 你已经把「想法 → spec → 计划 → 检查」跑通了一遍。",
+      "copy": "用 verification-before-completion 技能检查 plan.md，列出还缺什么，不要重写计划。"
+    },
+    {
+      "title": "收个尾",
+      "say": "同一套流程，换个题目还能用：做课、办活动、写书、搭工具。",
+      "stage": "第 3 幕 · 拆计划",
+      "check": "三份文件都在：idea.md、spec.md、plan.md",
+      "detail": "## 迁移任务\n拿你手上另一个想法，从 idea.md 重新跑一遍，控制在 20 分钟。\n\n## 记住\nAI 最容易替你跳过「想清楚」；这三个技能的作用，是逼它先问、再写、最后查。"
+    }
+  ]
+}
