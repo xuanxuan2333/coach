@@ -31,6 +31,7 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 
 from core import ai, capture, hotkey, library, locator, ocr, progress  # noqa: E402
+from core.pet import Pet  # noqa: E402
 from core.pointer import Pointer  # noqa: E402
 
 # ---------- 外观 ----------
@@ -281,6 +282,8 @@ class CoachApp:
                                   font=tkfont.Font(family="PingFang SC", size=11, weight="bold"))
         self.brand_lbl.pack(side="left")
         tk.Label(head, text="COACH", bg=BG, fg=MUTED, font=self.f_tiny).pack(side="left", padx=(5, 0))
+        self.pet_head = Pet(head, size=32, bg=BG, on_click=self.toggle_collapse)
+        self.pet_head.canvas.pack(side="left", padx=(6, 0))
 
         self.collapse_btn = tk.Label(head, text="—", bg=BG, fg=MUTED, font=(
             "PingFang SC", 12, "bold"), cursor="pointinghand")
@@ -316,6 +319,8 @@ class CoachApp:
 
         # 折叠后的小条：左边点开，右边直接下一步
         self.pill = tk.Frame(r, bg=CARD, cursor="pointinghand")
+        self.pet_pill = Pet(self.pill, size=36, bg=CARD, on_click=self.toggle_collapse)
+        self.pet_pill.canvas.pack(side="left", padx=(8, 0), pady=2)
         self.pill_label = tk.Label(self.pill, text="陪练", bg=CARD, fg=TEXT, font=self.f_small,
                                    anchor="w", justify="left")
         self.pill_label.pack(side="left", fill="both", expand=True, padx=(10, 6), pady=8)
@@ -996,6 +1001,7 @@ class CoachApp:
         if step.celebrate:
             text = step.celebrate if step.celebrate.startswith("🎉") else "🎉 " + step.celebrate
             self.celebrate_lbl.configure(text=text)
+            self._pet_cheer()
             self.celebrate_lbl.pack(fill="x", pady=(4, 4))
         if step.warn:
             self.warn_lbl.configure(text=f"注意 · {step.warn}")
@@ -1216,6 +1222,7 @@ class CoachApp:
         self.mark_btn.pack_forget()
         self.context_btn.pack_forget()
         self.finish_sub.configure(text=f"《{course.title}》共 {course.count} 步，全部走完。")
+        self._pet_cheer()
         nxt = ws.courses[index + 1] if index + 1 < len(ws.courses) else None
         if nxt:
             self.finish_next_btn.pack(side="right")
@@ -1363,6 +1370,11 @@ class CoachApp:
             else:
                 self._insert_inline(widget, line)
                 widget.insert("end", "\n")
+
+    def _pet_cheer(self) -> None:
+        for pet in (getattr(self, "pet_head", None), getattr(self, "pet_pill", None)):
+            if pet is not None:
+                pet.cheer()
 
     def _detail_is_open(self) -> bool:
         win = getattr(self, "_detail_win", None)

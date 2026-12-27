@@ -107,6 +107,7 @@ coach/
 │   ├── capture.py            # grab() / png_size() / resize_png()
 │   ├── ocr.py                # ensure_built() / recognize() / front_app()
 │   ├── hotkey.py             # 编译并启动全局快捷键（SIGUSR1 通知）
+│   ├── pet.py                # 桌宠：图片 / Canvas 小鲸鱼、眨眼、飘动
 │   ├── pointer.py            # 红贴纸 Toplevel
 │   └── ai.py                 # api_key() / to_data_uri() / ask()
 ├── tools/
@@ -220,6 +221,7 @@ key 查找顺序：`DEEPSEEK_API_KEY` → `coach/config.json` → 桌面 `deepse
 | 窗口高度自适应 | `_content_height` / `_fit_window` / `_refit` |
 | 折叠 / 小条上的下一步 | `_collapse` / `_expand` / `_update_pill` / `_pill_next` |
 | 全局快捷键 ⌃⌥⌘H | `toggle_collapse` / `_on_hotkey_signal` / `core/hotkey.py` |
+| 桌宠（眨眼 / 飘动 / 点击折叠） | `core/pet.py` / `_pet_cheer` / `pet_head` / `pet_pill` |
 | 步骤配图 / 动图 | `_show_media` / `_render_media` / `_media_shift` / `_open_media` |
 | 图标按钮标位置 | `mark_position` / `_show_marker` / `_apply_marked` / `_persist_point` |
 | 定位 | `locate_now` / `_work` / `_apply` |
