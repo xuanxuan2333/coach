@@ -95,6 +95,7 @@ class CoachApp:
         self._gen_busy = False
         self._patch_busy = False
         self._teacher_busy = False
+        self._check_busy = False
         self._ai_shot_var = tk.BooleanVar(value=True)
 
         self._hotkey_flag = False
@@ -194,6 +195,8 @@ class CoachApp:
 
     def _file_candidates(self, step: library.Step) -> list[str]:
         found: list[str] = []
+        if step.file:
+            found.append(step.file)
         for text in (step.say, step.tip, step.check, step.warn):
             if not text:
                 continue
@@ -747,9 +750,16 @@ class CoachApp:
                                      font=self.f_tiny, padx=8, pady=3, cursor="pointinghand")
         self.copy_btn_lbl.pack(side="right", padx=6, pady=6)
         self.copy_btn_lbl.bind("<Button-1>", lambda _e: self._copy())
+        self.check_btn_lbl = tk.Label(self.extra, text="🤖 检验我的修改", bg="#24304A",
+                                      fg="#9FC2FF", font=self.f_tiny, padx=8, pady=3,
+                                      cursor="pointinghand")
+        self.check_btn_lbl.bind("<Button-1>", lambda _e: self._check_edit())
+        self.check_btn_lbl.pack_forget()
         # diff 视图：新增行绿底、删除行红底
         self.extra_text.tag_configure("add", background="#1E3A2B", foreground="#A8E6B8")
         self.extra_text.tag_configure("del", background="#3A2020", foreground="#FFB3A7")
+        self.extra_text.tag_configure("ctx", background="#1A1F2B", foreground="#7D8798")
+        self.extra_text.tag_configure("hunk", background="#232A3A", foreground="#9FC2FF")
 
         # 「应该看到」：命令跑完的输出，方便对照，不参与复制。
         # 现成代码：重复劳动交给脚本/目录，核心步骤仍由用户做
@@ -1072,19 +1082,28 @@ class CoachApp:
             self.extra_text.configure(state="normal")
             self.extra_text.delete("1.0", "end")
             if step.diff and step.code:
+                where = step.file or "（看上面的文件，按行号/上下文找位置）"
+                self.extra_text.insert(
+                    "end", f"目标文件：{where}\n"
+                           "＋ 新增（绿）  － 删除（红）  其余是上下文，照着加\n"
+                           "─" * 26 + "\n", "ctx")
                 for line in step.code.splitlines():
                     if line.startswith("+"):
                         self.extra_text.insert("end", line + "\n", "add")
                     elif line.startswith("-"):
                         self.extra_text.insert("end", line + "\n", "del")
+                    elif line.startswith("@@"):
+                        self.extra_text.insert("end", line + "\n", "hunk")
                     else:
-                        self.extra_text.insert("end", line + "\n")
+                        self.extra_text.insert("end", line + "\n", "ctx")
                 self.copy_btn_lbl.configure(text="复制新增")
+                self.check_btn_lbl.pack(side="right", padx=6, pady=6)
             else:
                 self.extra_text.insert("1.0", step.code or step.copy)
                 self.copy_btn_lbl.configure(text="复制")
+                self.check_btn_lbl.pack_forget()
             self.extra_text.configure(state="disabled")
-            self._fit_height(self.extra_text, 1, 200)
+            self._fit_height(self.extra_text, 1, 240)
         else:
             self.extra.pack_forget()
 
@@ -1194,6 +1213,130 @@ class CoachApp:
         self.root.clipboard_append(text)
         self.copy_btn_lbl.configure(text="已复制 ✓")
         self.root.after(1200, lambda: self.copy_btn_lbl.configure(text=label))
+
+    def _diff_file(self, step) -> Path | None:
+        """diff 步的目标文件：step.file 优先，再从 copy/正文里猜。"""
+        cands: list[Path] = []
+        if step.file:
+            p = Path(step.file).expanduser()
+            if p.is_absolute():
+                cands.append(p)
+            else:
+                cands += [BASE / p, Path.home() / p]
+        for tok in self._file_candidates(step)[:4]:
+            if step.file and tok == step.file:
+                continue
+            for base in (BASE, Path.home()):
+                q = base / tok
+                if q not in cands:
+                    cands.append(q)
+        for c in cands:
+            if c.exists():
+                return c
+        return None
+
+    @staticmethod
+    def _diff_snippet(code: str, content: str, margin: int = 25,
+                      max_chars: int = 6000) -> str:
+        """用 diff 的上下文行在文件里定位，截出目标附近一段（找不到就取头部）。"""
+        lines = content.splitlines()
+        anchors = []
+        for line in code.splitlines():
+            if line.startswith(" "):
+                a = line[1:].strip()
+            elif line.startswith(("@", "+", "-")):
+                continue
+            else:
+                a = line.strip()
+            if a:
+                anchors.append(a)
+        best = None
+        for anchor in anchors[:6]:
+            for i, l in enumerate(lines):
+                if anchor in l:
+                    best = i
+                    break
+            if best is not None:
+                break
+        if best is None:
+            return content[:max_chars]
+        lo = max(0, best - margin)
+        hi = min(len(lines), best + margin + 1)
+        return "\n".join(lines[lo:hi])[:max_chars]
+
+    def _check_edit(self) -> None:
+        """「检验我的修改」：读磁盘上的文件，让 AI 对比目标 diff 找漏。"""
+        cur = self._current()
+        if not cur or self._check_busy:
+            return
+        _ws, _course, step = cur
+        if not step.diff or not step.code:
+            return
+        path = self._diff_file(step)
+        if path is None:
+            self.open_ai()
+            try:
+                self._ai_input.insert(
+                    "1.0", f"我按第 {self.step_index + 1} 步的 diff 改完了，帮我检查有没有漏：\n{step.code}\n\n")
+            except tk.TclError:
+                pass
+            self.home_status.configure(text="这一步没标文件路径：已把 diff 放进 AI 窗口，粘上你改的文件即可", fg=MUTED)
+            return
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            self.home_status.configure(text=f"读不到 {path.name}：{exc}", fg=WARN)
+            return
+        self._check_busy = True
+        self.home_status.configure(text=f"🤖 正在对照 {path.name} 检查你的修改…（几秒钟）", fg=MUTED)
+        threading.Thread(target=self._check_worker,
+                         args=(step, path, self._diff_snippet(step.code, content)),
+                         daemon=True).start()
+
+    def _check_worker(self, step, path: Path, snippet: str) -> None:
+        sys_prompt = (
+            "你是代码评审老师。学员按课程里的 diff 改完代码，请对比「目标 diff」和「文件现状」检查：\n"
+            "1. 先说结论：改对了没有（对了/有漏/有错）；\n"
+            "2. 漏了哪几处、改错了哪几处：指出位置 + 给正确写法；\n"
+            "3. 全对就一句表扬，别啰嗦。200 字内，中文。")
+        user = (f"课程步骤：{step.title}\n要做什么：{step.say}\n\n"
+                f"目标 diff：\n{step.code}\n\n"
+                f"文件：{path}\n文件现状（截取改动附近）：\n{snippet}")
+        try:
+            answer = ai.ask([{"role": "system", "content": sys_prompt},
+                             {"role": "user", "content": user}],
+                            timeout=90, max_tokens=600)
+            payload = {"ok": True, "answer": answer}
+        except ai.AIError as exc:
+            payload = {"ok": False, "error": str(exc)}
+        self.q.put(("check_edit", 0, payload))
+
+    def _check_edit_finish(self, payload: dict) -> None:
+        self._check_busy = False
+        if not payload.get("ok"):
+            self.home_status.configure(text=f"检验失败：{payload.get('error', '')}", fg=WARN)
+            return
+        win = getattr(self, "_check_win", None)
+        if win is not None and win.winfo_exists():
+            win.destroy()
+        win = tk.Toplevel(self.root)
+        self._check_win = win
+        win.title("🤖 检验结果")
+        win.configure(bg=BG)
+        win.attributes("-topmost", True)
+        win.geometry(f"400x320+{max(20, self.root.winfo_x() + PANEL_W + 16)}+{max(30, self.root.winfo_y())}")
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+        body = tk.Text(win, bg=CARD, fg="#E6E9EF", bd=0, highlightthickness=0,
+                       wrap="char", padx=14, pady=12, font=self.f_small, height=7, width=1)
+        body.pack(fill="both", expand=True, padx=16, pady=(14, 4))
+        body.insert("1.0", str(payload["answer"]))
+        body.configure(state="disabled")
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(fill="x", padx=16, pady=(0, 12))
+        self._btn(bar, "去 AI 继续问", self.open_ai, "ghost").pack(side="left")
+        self._btn(bar, "知道了", win.destroy, "primary").pack(side="right")
+        win.bind("<Escape>", lambda _e: win.destroy())
+        self.home_status.configure(text="检验完成，看结果窗口", fg=GREEN)
 
     def _draw_progress(self) -> None:
         self.progress.delete("all")
@@ -3511,6 +3654,9 @@ class CoachApp:
                     continue
                 if kind == "teacher":
                     self._teacher_finish(payload)
+                    continue
+                if kind == "check_edit":
+                    self._check_edit_finish(payload)
                     continue
                 if kind == "tools":
                     if payload:

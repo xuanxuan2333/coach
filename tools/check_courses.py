@@ -344,6 +344,15 @@ def _check_step(raw: Any, where: str, report: Report, base_dir: Path | None = No
         if not str(raw.get("bulk_tip") or "").strip():
             report.warn(where, "bulk 步建议写 bulk_tip：一句话说明这几步在做什么")
 
+    if raw.get("diff") is True and str(raw.get("code") or "").strip():
+        code = str(raw.get("code") or "")
+        if not str(raw.get("file") or "").strip():
+            report.warn(where, "diff 步建议写 file：要改的文件路径（「检验我的修改」要靠它定位）")
+        ctx = [ln for ln in code.splitlines()
+               if ln.startswith(" ") and ln[1:].strip()]
+        if not ctx:
+            report.warn(where, "diff 建议带上下文行（空格开头）：学员才知道加在哪，AI 检验也靠它定位")
+
     if base_dir is not None and texts.get("scaffold"):
         target = (base_dir / texts["scaffold"]).resolve()
         if not target.exists():

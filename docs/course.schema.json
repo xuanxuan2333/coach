@@ -280,6 +280,10 @@
           "bulk_tip": {
             "type": "string",
             "description": "bulk 步的说明：一句话讲清这几步在做什么"
+          },
+          "file": {
+            "type": "string",
+            "description": "代码/diff 步要改的文件路径（相对仓库或 ~ 均可）；「检验我的修改」用它定位文件"
           }
         }
       }

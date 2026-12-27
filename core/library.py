@@ -61,6 +61,7 @@ class Step:
     scaffold: str = ""
     code: str = ""
     diff: bool = False        # code 按 diff 渲染：+ 新增 / - 删除
+    file: str = ""            # diff/代码步要改的文件路径（定位 + AI 检验用）
     exercise: bool = False    # 练习步：先自己做，再看参考答案
     output: str = ""        # 执行命令后应该看到的输出，用来核对结果
     point: tuple[float, float] | None = None
@@ -255,6 +256,7 @@ def parse_step(raw: dict, where: str) -> Step:
         copy=_as_str(raw.get("copy"), where, "copy"),
         scaffold=_as_str(raw.get("scaffold"), where, "scaffold"),
         code=_as_str(raw.get("code"), where, "code"),
+        file=_as_str(raw.get("file"), where, "file"),
         diff=_as_bool(raw.get("diff"), where, "diff"),
         exercise=_as_bool(raw.get("exercise"), where, "exercise"),
         bulk=_as_bool(raw.get("bulk"), where, "bulk"),

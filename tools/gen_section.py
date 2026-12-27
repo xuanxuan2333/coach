@@ -36,7 +36,7 @@ sys.path.insert(0, str(REPO))
 from core import ai, library, notes, profile  # noqa: E402
 
 STEP_KEYS = ("title", "say", "tip", "warn", "check", "find", "point",
-             "code", "output", "detail", "celebrate", "exercise", "diff",
+             "code", "file", "output", "detail", "celebrate", "exercise", "diff",
              "stage", "scaffold", "media", "image", "gif")
 
 SYSTEM_PROMPT = (
@@ -58,7 +58,8 @@ SYSTEM_PROMPT = (
     "5. 每个代码步后面跟一个「读代码」步：title 含「读代码」，say 指明看哪几行、"
     "为什么看它；detail 讲四件事：逐行做什么 / 这个 API 签名参数返回值怎么用 / "
     "还能怎么用（变体）/ 什么时候用（场景+坑）；check 出一道理解题。\n"
-    "6. 修改已有代码用 diff:true（+ 新增 / - 删除）。\n"
+    "6. 修改已有代码用 diff:true：+ 新增 / - 删除 / 空格开头是上下文行（必须带 ≥2 行，"
+    "让学员知道加在哪），并写 file 字段（目标文件路径，学员改完可以让 AI 对照检验）。\n"
     "7. 字段只许用：title/say/tip/find/code/output/detail/celebrate/exercise/diff/"
     "stage/check。title、say 必填；say 是给学员看的动作指令，说清楚「做什么、"
     "做完应该看到什么」。\n"

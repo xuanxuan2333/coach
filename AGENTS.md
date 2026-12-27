@@ -248,6 +248,7 @@ _plan_gen() 主线程：检查 key → _gen_busy=True → 卡片显示「生成�
 | 问老师引导（不知道学什么） | `_ask_teacher` / `_teacher_context` / `_teacher_worker` / `_teacher_dialog` |
 | 学员画像（喜好/兴趣/短板） | `core/profile.py` / `_note_preference` |
 | 重复操作跳过（bulk） | `core/library.py`（bulk/bulk_tip）/ `_bulk_run` / `_render_bulk` / `_skip_bulk` |
+| diff 改文件页 + AI 检验 | `_render_extra`（diff 分支）/ `_diff_file` / `_diff_snippet` / `_check_edit` / `_check_worker` / `_check_edit_finish` |
 | 搜索 | `open_search` / `_search_update` / `_search_open` |
 | 课程列表 / 课程详情 | `_fill_courses` / `show_course_info` |
 | 播放页布局 | `_build_player` |
@@ -289,6 +290,8 @@ _plan_gen() 主线程：检查 key → _gen_busy=True → 卡片显示「生成�
   是教学法字段，写课规范见 `docs/agent/教学法.md`；
 - `bulk`（重复操作步：连续同类操作可一键跳过，练习步/读代码步不能标）+
   `bulk_tip`（一句话说明这几步在做什么，跳过后学员心里有数）；
+- `file`（代码/diff 步要改的文件路径：「检验我的修改」靠它定位磁盘文件）+
+  diff 的 `code` 必须带上下文行（空格开头），AI 检验靠上下文行定位改动附近；
 - 同一模块内 `id` 不能重复；
 - `_` 开头的文件跳过（`_workspace.json` 是元数据）。
 
@@ -429,7 +432,9 @@ feedback，下一节生成时带着走）、
 「对老师说」自然语言入口（「随便给我上课」→ 问老师按画像/进度推荐；「我想学 X」→ 匹配已有课
 或现场生成进「随心学」）、学员画像（`core/profile.py`：喜欢/不喜欢/兴趣/短板，所有生成都参考）、
 重复操作跳过（`bulk`/`bulk_tip`：连续重复步骤一键跳过，快速进入下一步）、
-AI 排查带课程历史（路线图 + 做过的步骤代码 + 本课提问 + 画像，配截图）。
+AI 排查带课程历史（路线图 + 做过的步骤代码 + 本课提问 + 画像，配截图）、
+diff 改文件页 + 「检验我的修改」（目标文件/上下文/增删高亮；改完点按钮，AI 读磁盘文件对照 diff
+查漏、指出漏在哪）。
 
 还没做的（欢迎接手）：
 
