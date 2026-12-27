@@ -30,6 +30,7 @@ python3 scripts/smoke_ui.py         # UI 冒烟：把所有课程每一步渲染
 | `core/capture.py` | ~80 | 截屏、PNG 尺寸、sips 缩放 |
 | `core/ocr.py` | ~95 | 编译并调用 `bin/ocr`、`bin/front` |
 | `core/pointer.py` | ~125 | 屏幕上的「点这里」红贴纸 |
+| `core/plan.py` | ~55 | 课程表（`plan.json`）：阶段/条目/目标/每日分钟数 |
 | `core/ai.py` | ~140 | DeepSeek key 查找、带图请求 |
 | `tools/check_courses.py` | ~750 | 课程文件批量校验（独立，不 import 项目代码） |
 
@@ -99,6 +100,7 @@ top.attributes("-topmost", True)
 ```
 coach/
 ├── app.py                    # UI 与交互（下面 §4 有函数索引）
+├── plan.json                 # 课程表：目标 + 每日分钟 + 阶段清单（{ws,course} 或 {todo} 占位）
 ├── 启动陪练.command           # 终端启动（继承终端的 TCC 权限）
 ├── core/
 │   ├── library.py            # Workspace / Course / Step dataclass + 解析
@@ -208,6 +210,7 @@ key 查找顺序：`DEEPSEEK_API_KEY` → `coach/config.json` → 桌面 `deepse
 | 颜色/字号/尺寸 | `app.py` 顶部常量 + `_fonts()` |
 | 按钮样式 | `_btn()` |
 | 首页大类 / 类里的模块 | `_build_home` / `_fill_home` / `_build_spaces` / `_fill_spaces` |
+| 课程表（plan.json / 今日卡片 / 心血来潮） | `core/plan.py` / `show_plan` / `_fill_plan` / `_plan_card` / `_plan_next` / `_plan_todo_count` / `_plan_copy_todo` / `_whim` |
 | 搜索 | `open_search` / `_search_update` / `_search_open` |
 | 课程列表 / 课程详情 | `_fill_courses` / `show_course_info` |
 | 播放页布局 | `_build_player` |
@@ -377,7 +380,9 @@ key 查找顺序：`DEEPSEEK_API_KEY` → `coach/config.json` → 桌面 `deepse
 离线 OCR 指路、图标按钮手动标位并写回课程、步骤配图 / GIF、读屏工具、
 DeepSeek 带图答疑、课程 JSON 格式 + schema + 校验器 + 生成提示词、
 学习进度（`.progress.json`，含完成百分比、关窗保存、下次续学）、步骤 `output`「应该看到」区域、
-一键生成「给 AI 的上下文」（⌘B，复制到剪贴板）。
+一键生成「给 AI 的上下文」（⌘B，复制到剪贴板）、
+课程表（`plan.json` 驱动的「今天学什么」卡片 + 课程表页 + todo 占位一键复制生成指令 +
+「心血来潮」临时开课提示词）。
 
 还没做的（欢迎接手）：
 
@@ -385,4 +390,5 @@ DeepSeek 带图答疑、课程 JSON 格式 + schema + 校验器 + 生成提示�
 - 步骤完成校验（点完「下一步」自动截图对比，判断有没有做成）；
 - 录屏 → OCR → 自动生成课程；
 - 多显示器 / Windows 支持；
-- 课程内分组（同一模块里按「入门 / UI / 进阶」再分一层）。
+- 课程内分组（同一模块里按「入门 / UI / 进阶」再分一层）；
+- 课程表的时间轴（按日期排每日任务、倒排 2 月面试）。

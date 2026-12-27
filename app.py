@@ -16,6 +16,7 @@ import os
 import platform
 import queue
 import re
+from datetime import date
 import signal
 import subprocess
 import sys
@@ -30,7 +31,7 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 
-from core import ai, capture, hotkey, library, locator, ocr, progress  # noqa: E402
+from core import ai, capture, hotkey, library, locator, ocr, plan, progress  # noqa: E402
 from core.pet import Pet  # noqa: E402
 from core.pointer import Pointer  # noqa: E402
 
@@ -107,6 +108,7 @@ class CoachApp:
         self._build_courses()
         self._build_player()
         self._build_finished()
+        self._build_plan()
         self.show_home()
 
         self._sweep_cache()
@@ -410,11 +412,13 @@ class CoachApp:
                 child.configure(bg=CARD)
 
         for w in (row, line, col):
-            w.bind("<Button-1>", lambda _e: command())
+            if command is not None:
+                w.bind("<Button-1>", lambda _e: command())
             w.bind("<Enter>", enter)
             w.bind("<Leave>", leave)
         for child in line.winfo_children() + col.winfo_children():
-            child.bind("<Button-1>", lambda _e: command())
+            if command is not None:
+                child.bind("<Button-1>", lambda _e: command())
             child.bind("<Enter>", enter)
         if info_btn is not None:
             info_btn.bind("<Button-1>", lambda _e: info())
@@ -431,7 +435,8 @@ class CoachApp:
         self.home_status.pack(side="bottom", fill="x", padx=12, pady=(4, 2))
         links = tk.Frame(self.home, bg=BG)
         links.pack(side="bottom", fill="x", padx=10, pady=(2, 0))
-        for text, cmd in (("搜索 ⌘F", self.open_search), ("读屏工具", self.show_reader),
+        for text, cmd in (("搜索 ⌘F", self.open_search), ("课程表", self.show_plan),
+                          ("心血来潮", self._whim), ("读屏工具", self.show_reader),
                           ("帮助", self.show_help), ("重新扫描", self.reload_library)):
             lb = tk.Label(links, text=text, bg=BG, fg=MUTED, font=self.f_tiny, cursor="pointinghand")
             lb.pack(side="left", padx=(0, 12))
@@ -442,6 +447,7 @@ class CoachApp:
             child.destroy()
         canvas, inner = self._scroll_area(self.home_list)
         canvas.pack(fill="both", expand=True, padx=0, pady=0)
+        self._plan_card(inner)
         if not self.workspaces:
             tk.Label(inner, text="还没有模块。\n在 workspaces/ 里建一个文件夹，\n放进课程 json 就行。",
                      bg=BG, fg=MUTED, font=self.f_small, justify="left").pack(padx=12, pady=12)
@@ -776,7 +782,7 @@ class CoachApp:
     # ================= 导航 =================
 
     def _set_body(self, frame: tk.Frame) -> None:
-        for f in (self.home, self.spaces, self.courses, self.player, self.finished):
+        for f in (self.home, self.spaces, self.courses, self.player, self.finished, self.plan):
             f.pack_forget()
         if frame is not self.player:
             self._hide_media()
@@ -932,6 +938,8 @@ class CoachApp:
             self._expand()
         if self.view in ("player", "finished"):
             self.show_courses(self.ws_index)
+        elif self.view == "plan":
+            self.show_home()
         elif self.view == "courses":
             if self.current_category:
                 self.show_spaces(self.current_category)
@@ -1375,6 +1383,215 @@ class CoachApp:
         for pet in (getattr(self, "pet_head", None), getattr(self, "pet_pill", None)):
             if pet is not None:
                 pet.cheer()
+
+    # ================= 课程表（求职冲刺） =================
+
+    def _plan_iter(self):
+        by_name = {w.name: w for w in self.workspaces}
+        for stage in plan.stages():
+            for item in (stage.get("items") or []):
+                if not isinstance(item, dict):
+                    continue
+                ws = by_name.get(item.get("ws") or "")
+                course = None
+                if ws is not None:
+                    course = next((c for c in ws.courses if c.id == item.get("course")), None)
+                yield stage, item, ws, course
+
+    def _plan_next(self):
+        pending_todo = None
+        for stage, item, ws, course in self._plan_iter():
+            if course is None:
+                if pending_todo is None:
+                    pending_todo = (stage, item)
+                continue
+            if not self.learning.get(ws.id, course.id).get("done"):
+                return ("course", stage, item, ws, course)
+        if pending_todo is not None:
+            return ("todo", pending_todo[0], pending_todo[1], None, None)
+        return ("done", None, None, None, None)
+
+    def _plan_todo_count(self) -> int:
+        return sum(1 for _s, _i, _w, c in self._plan_iter() if c is None)
+
+    def _plan_today_steps(self) -> int:
+        today = date.today().isoformat()
+        total = 0
+        for w in self.workspaces:
+            for c in w.courses:
+                updated = self.learning.get(w.id, c.id).get("updated_at") or ""
+                if updated[:10] == today:
+                    total += 1
+        return total
+
+    def _plan_open(self, ws, course) -> None:
+        self.show_courses(self.workspaces.index(ws))
+        self.show_player(ws.courses.index(course))
+
+    def _plan_go(self) -> None:
+        kind, _stage, _item, ws, course = self._plan_next()
+        if kind == "course":
+            self._plan_open(ws, course)
+        else:
+            self.show_plan()
+
+    def _plan_card(self, parent) -> None:
+        kind, stage, item, ws, course = self._plan_next()
+        card = tk.Frame(parent, bg=CARD)
+        card.pack(fill="x", padx=10, pady=(8, 4))
+        tk.Label(card, text="📅 今天学什么", bg=CARD, fg=TEXT, anchor="w",
+                 font=tkfont.Font(family="PingFang SC", size=12, weight="bold")
+                 ).pack(fill="x", padx=12, pady=(10, 0))
+        goal_text = plan.goal()
+        if goal_text:
+            tk.Label(card, text=goal_text, bg=CARD, fg=MUTED, font=self.f_tiny, anchor="w",
+                     justify="left", wraplength=PANEL_W - 64).pack(fill="x", padx=12, pady=(2, 0))
+        if kind == "course":
+            tk.Label(card, text=f"{stage['emoji']} {stage['title']}", bg=CARD, fg=ACCENT,
+                     font=self.f_tiny, anchor="w").pack(fill="x", padx=12, pady=(6, 0))
+            saved = self.learning.get(ws.id, course.id)
+            verb = "继续" if saved.get("step", 0) > 0 else "开始"
+            percent = self._course_percent(ws, course)
+            tk.Label(card, text=f"下一步：{verb}《{course.title}》\n{ws.name} · 已完成 {percent}%",
+                     bg=CARD, fg="#E6E9EF", font=self.f_body, anchor="w", justify="left",
+                     wraplength=PANEL_W - 64).pack(fill="x", padx=12, pady=(2, 8))
+        elif kind == "todo":
+            tk.Label(card, text=f"主线课都学完了，下一件事：\n生成「{item.get('todo', '')}」",
+                     bg=CARD, fg="#E6E9EF", font=self.f_body, anchor="w", justify="left",
+                     wraplength=PANEL_W - 64).pack(fill="x", padx=12, pady=(8, 8))
+        else:
+            tk.Label(card, text="课程表全部完成 🎉 去项目冲刺和面试刷题吧！",
+                     bg=CARD, fg="#E6E9EF", font=self.f_body, anchor="w", justify="left",
+                     wraplength=PANEL_W - 64).pack(fill="x", padx=12, pady=(8, 8))
+        row = tk.Frame(card, bg=CARD)
+        row.pack(fill="x", padx=12, pady=(0, 4))
+        self._btn(row, "开始学习" if kind == "course" else "打开课程表", self._plan_go,
+                  "primary").pack(side="left")
+        self._btn(row, "课程表 →", self.show_plan, "ghost").pack(side="left", padx=(8, 0))
+        tk.Label(card, text=f"待生成 {self._plan_todo_count()} 门 · 今天已学 {self._plan_today_steps()} 步 · "
+                            "不知道学什么？就点上面那个按钮，先动 5 分钟。",
+                 bg=CARD, fg="#5F6775", font=self.f_tiny, anchor="w", justify="left",
+                 wraplength=PANEL_W - 64).pack(fill="x", padx=12, pady=(0, 10))
+
+    def _build_plan(self) -> None:
+        self.plan = tk.Frame(self.body, bg=BG)
+        self.plan_list = tk.Frame(self.plan, bg=BG)
+        self.plan_list.pack(fill="both", expand=True, pady=(6, 0))
+        self.plan_status = tk.Label(self.plan, text="", bg=BG, fg=MUTED, font=self.f_tiny,
+                                    anchor="w", wraplength=PANEL_W - 24)
+        self.plan_status.pack(side="bottom", fill="x", padx=12, pady=(4, 2))
+
+    def _fill_plan(self) -> None:
+        for child in self.plan_list.winfo_children():
+            child.destroy()
+        canvas, inner = self._scroll_area(self.plan_list)
+        canvas.pack(fill="both", expand=True)
+        tk.Label(inner, text=f"{plan.goal()} · 每天约 {plan.minutes_per_day()} 分钟",
+                 bg=BG, fg=MUTED, font=self.f_tiny, anchor="w", justify="left",
+                 wraplength=PANEL_W - 24).pack(fill="x", padx=12, pady=(2, 4))
+        by_name = {w.name: w for w in self.workspaces}
+        for stage in plan.stages():
+            done = total = 0
+            rows = []
+            for item in (stage.get("items") or []):
+                if not isinstance(item, dict):
+                    continue
+                ws = by_name.get(item.get("ws") or "")
+                course = next((c for c in ws.courses if c.id == item.get("course")), None) if ws else None
+                rows.append((item, ws, course))
+                total += 1
+                if course is not None and self.learning.get(ws.id, course.id).get("done"):
+                    done += 1
+            percent = int(round(done / total * 100)) if total else 0
+            self._row(inner, stage.get("emoji", ""), stage.get("title", ""),
+                      f"{done}/{total} 门", f"{percent}%", None)
+            for item, ws, course in rows:
+                line = tk.Frame(inner, bg=BG)
+                line.pack(fill="x", padx=22, pady=(0, 3))
+                if course is None:
+                    tk.Label(line, text=f"· 待生成：{item.get('todo', '')}", bg=BG, fg=MUTED,
+                             font=self.f_tiny, anchor="w", justify="left",
+                             wraplength=PANEL_W - 120).pack(side="left", fill="x", expand=True)
+                    copy_lbl = tk.Label(line, text="复制指令", bg="#24304A", fg="#9FC2FF",
+                                        font=self.f_tiny, padx=6, pady=1, cursor="pointinghand")
+                    copy_lbl.pack(side="right")
+                    copy_lbl.bind("<Button-1>", lambda e, t=item.get("todo", ""), w=copy_lbl:
+                                  self._plan_copy_todo(t, w))
+                else:
+                    saved = self.learning.get(ws.id, course.id)
+                    meta = "100% ✓" if saved.get("done") else f"{self._course_percent(ws, course)}%"
+                    tk.Label(line, text=f"· {course.title}", bg=BG, fg="#D5D9E2",
+                             font=self.f_tiny, anchor="w", justify="left",
+                             wraplength=PANEL_W - 120).pack(side="left", fill="x", expand=True)
+                    tk.Label(line, text=meta, bg=BG, fg=MUTED, font=self.f_tiny
+                             ).pack(side="right", padx=(4, 0))
+                    for wgt in line.winfo_children():
+                        wgt.bind("<Button-1>", lambda e, ws=ws, c=course: self._plan_open(ws, c))
+        self.root.update_idletasks()
+        canvas.configure(height=min(max(120, inner.winfo_reqheight()), 420))
+        self.plan_status.configure(
+            text="点课程开始学；「复制指令」会把生成这课的提示词放进剪贴板，粘给 DSH。")
+
+    def _plan_copy_todo(self, topic: str, widget) -> None:
+        text = (f"加载 skill `coach-course-author`。\n"
+                f"我要学「{topic}」。先按阶段 0~5 走（立项 → 调研 → 对标 → 知识点 → 课程地图），"
+                "出课程地图给我确认，再一门一门生成课程放进 workspaces/ 对应模块（记得写 category），"
+                "每段代码自己跑过。")
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        widget.configure(text="已复制 ✓")
+        self.root.after(1500, lambda: widget.winfo_exists() and widget.configure(text="复制指令"))
+
+    def show_plan(self) -> None:
+        self.view = "plan"
+        self.title_lbl.configure(text="课程表")
+        self.sub_lbl.configure(text=plan.goal() or "求职冲刺")
+        if not self.back_btn.winfo_ismapped():
+            self.back_btn.pack(side="left", padx=(0, 6), before=self.brand_lbl)
+        self.ai_btn.pack_forget()
+        self.mark_btn.pack_forget()
+        self.context_btn.pack_forget()
+        self._fill_plan()
+        self._set_body(self.plan)
+        self.root.after(30, self._fit_window)
+
+    def _whim(self) -> None:
+        win = getattr(self, "_whim_win", None)
+        if win is not None and win.winfo_exists():
+            win.lift()
+            win.focus_force()
+            return
+        win = tk.Toplevel(self.root)
+        self._whim_win = win
+        win.title("心血来潮 · 临时开课")
+        win.configure(bg=BG)
+        win.attributes("-topmost", True)
+        win.geometry(f"430x330+{max(20, self.root.winfo_x() - 450)}+{max(30, self.root.winfo_y())}")
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+        tk.Label(win, text="突然想学点什么？", bg=BG, fg=TEXT, font=self.f_title,
+                 anchor="w").pack(fill="x", padx=18, pady=(14, 2))
+        text = ("把下面这句话粘给 DSH，把「X」换成你现在想学的：\n\n"
+                "加载 skill `coach-course-author`。\n"
+                "我现在心血来潮想学 X。先立项问清楚，再出单课大纲给我确认，"
+                "然后生成课程放进 workspaces/。")
+        body = tk.Text(win, bg=CODE_BG, fg="#D5D9E2", bd=0, highlightthickness=0, wrap="char",
+                       padx=14, pady=12, font=self.f_small, height=8)
+        body.pack(fill="both", expand=True, padx=18, pady=(10, 8))
+        body.insert("1.0", text)
+        body.configure(state="disabled")
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(fill="x", padx=18, pady=(0, 14))
+        hint = tk.Label(bar, text="已复制到剪贴板", bg=BG, fg=GREEN, font=self.f_tiny)
+        hint.pack(side="left")
+        self._btn(bar, "复制", lambda: self._copy_to_clip(text, hint), "primary").pack(side="right")
+        win.bind("<Escape>", lambda _e: win.destroy())
+        self._copy_to_clip(text, hint)
+
+    def _copy_to_clip(self, text: str, hint=None) -> None:
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        if hint is not None:
+            hint.configure(text="已复制 ✓")
 
     def _detail_is_open(self) -> bool:
         win = getattr(self, "_detail_win", None)
