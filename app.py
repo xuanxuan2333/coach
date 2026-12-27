@@ -31,7 +31,7 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 
-from core import ai, capture, hotkey, library, locator, ocr, plan, progress  # noqa: E402
+from core import ai, capture, hotkey, library, locator, notes, ocr, plan, progress  # noqa: E402
 from core.pet import Pet  # noqa: E402
 from core.pointer import Pointer  # noqa: E402
 
@@ -310,6 +310,11 @@ class CoachApp:
         self.search_btn.pack(side="right", padx=(0, 6))
         self.search_btn.bind("<Button-1>", lambda _e: self.open_search())
 
+        self.note_btn = tk.Label(head, text="📝", bg=BG, fg=MUTED, font=(
+            "PingFang SC", 11), cursor="pointinghand", padx=2)
+        self.note_btn.pack(side="right", padx=(0, 4))
+        self.note_btn.bind("<Button-1>", lambda _e: self.open_notes())
+
         self.title_lbl = tk.Label(self.main, text="", bg=BG, fg=TEXT, font=self.f_title,
                                   anchor="w", justify="left", wraplength=PANEL_W - 24)
         self.title_lbl.pack(fill="x", padx=12, pady=(4, 0))
@@ -341,6 +346,7 @@ class CoachApp:
         r.protocol("WM_DELETE_WINDOW", self._on_close)
         r.bind("<Command-f>", lambda _e: self.open_search())
         r.bind("<Command-b>", lambda _e: self.show_context())
+        r.bind("<Command-n>", lambda _e: self.open_notes())
         r.bind("<Command-Right>", lambda _e: self.next_step())
         r.bind("<Command-Left>", lambda _e: self.prev_step())
         r.bind("<Escape>", lambda _e: self._expand() if self.collapsed else None)
@@ -437,7 +443,8 @@ class CoachApp:
         links = tk.Frame(self.home, bg=BG)
         links.pack(side="bottom", fill="x", padx=10, pady=(2, 0))
         for text, cmd in (("搜索 ⌘F", self.open_search), ("课程表", self.show_plan),
-                          ("心血来潮", self._whim), ("读屏工具", self.show_reader),
+                          ("心血来潮", self._whim), ("笔记", self.open_notes),
+                          ("读屏工具", self.show_reader),
                           ("帮助", self.show_help), ("重新扫描", self.reload_library)):
             lb = tk.Label(links, text=text, bg=BG, fg=MUTED, font=self.f_tiny, cursor="pointinghand")
             lb.pack(side="left", padx=(0, 12))
@@ -1599,7 +1606,9 @@ class CoachApp:
 
     def _plan_copy_todo(self, topic: str, widget) -> None:
         text = (f"加载 skill `coach-course-author`。\n"
-                f"我要学「{topic}」。先按阶段 0~5 走（立项 → 调研 → 对标 → 知识点 → 课程地图），"
+                f"我要学「{topic}」。我已有 10 年 Java 后端经验，跳过基础语法，"
+                "直接讲架构、原理、选型、生产实践和坑。"
+                "先按阶段 0~5 走（立项 → 调研 → 对标 → 知识点 → 课程地图），"
                 "出课程地图给我确认，再一门一门生成课程放进 workspaces/ 对应模块（记得写 category），"
                 "每段代码自己跑过。")
         self.root.clipboard_clear()
@@ -1652,14 +1661,81 @@ class CoachApp:
         win.bind("<Escape>", lambda _e: win.destroy())
         self._copy_to_clip(text, hint)
 
+    def open_notes(self) -> None:
+        """随手记：想学什么 / 卡在哪，写下来，生成下一节时参考。"""
+        win = getattr(self, "_notes_win", None)
+        if win is not None and win.winfo_exists():
+            win.lift()
+            win.focus_force()
+            return
+        win = tk.Toplevel(self.root)
+        self._notes_win = win
+        win.title("随手记 · 想学什么")
+        win.configure(bg=BG)
+        win.attributes("-topmost", True)
+        win.geometry(f"420x420+{max(20, self.root.winfo_x() + PANEL_W + 16)}+{max(30, self.root.winfo_y())}")
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+
+        cur = self._current()
+        if cur is not None:
+            ws, course, _step = cur
+            tip = f"会记进《{course.title}》的反馈，也会进总笔记——\n下次生成下一节时都会参考。"
+        else:
+            tip = "记进总笔记：生成新课时会读它，把课程重心往你的想法上调。"
+        tk.Label(win, text=tip, bg=BG, fg=MUTED, font=self.f_tiny, anchor="w",
+                 justify="left").pack(fill="x", padx=18, pady=(14, 6))
+
+        entry = tk.Text(win, bg=CODE_BG, fg="#D5D9E2", bd=0, highlightthickness=0,
+                        wrap="char", padx=12, pady=10, font=self.f_small, height=6, width=1)
+        entry.pack(fill="x", padx=18, pady=(0, 4))
+        entry.focus_set()
+
+        recent = notes.read(max_chars=1200)
+        if recent:
+            tk.Label(win, text="最近的笔记", bg=BG, fg=MUTED, font=self.f_tiny,
+                     anchor="w").pack(fill="x", padx=18, pady=(6, 0))
+            prev = tk.Text(win, bg=BG, fg="#8A93A6", bd=0, highlightthickness=0,
+                           wrap="char", padx=12, pady=8, font=self.f_tiny, height=5, width=1)
+            prev.pack(fill="x", padx=18, pady=(2, 0))
+            prev.insert("1.0", recent)
+            prev.configure(state="disabled")
+
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(fill="x", padx=18, pady=12)
+        hint = tk.Label(bar, text="", bg=BG, fg=GREEN, font=self.f_tiny)
+        hint.pack(side="left")
+
+        def save() -> None:
+            text = entry.get("1.0", "end-1c").strip()
+            if not text:
+                return
+            context = ""
+            if cur is not None:
+                ws, course, _step = cur
+                context = f"《{course.title}》第 {self.step_index + 1} 步"
+            try:
+                notes.append(text, context)
+                if cur is not None:
+                    self._note_feedback(text, "笔记")
+                win.destroy()
+                self._notes_win = None
+                self.home_status.configure(text="已记下 ✓ 下次生成课程会参考", fg=GREEN)
+            except OSError as exc:
+                hint.configure(text=f"没存上：{exc}", fg=WARN)
+
+        self._btn(bar, "取消", win.destroy, "quiet").pack(side="right", padx=(8, 0))
+        self._btn(bar, "保存", save, "primary").pack(side="right")
+        win.bind("<Escape>", lambda _e: win.destroy())
+        win.bind("<Command-Return>", lambda _e: save())
+
     def _copy_to_clip(self, text: str, hint=None) -> None:
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
         if hint is not None:
             hint.configure(text="已复制 ✓")
 
-    def _note_feedback(self, question: str) -> None:
-        """把学员的提问记进 feedback 文件，下次「生成下一节」时带着走。"""
+    def _note_feedback(self, text: str, kind: str = "提问") -> None:
+        """把学员的提问/笔记记进 feedback 文件，下次「生成下一节」时带着走。"""
         cur = self._current()
         if cur is None:
             return
@@ -1669,7 +1745,7 @@ class CoachApp:
             fpath.parent.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y-%m-%d %H:%M")
             with open(fpath, "a", encoding="utf-8") as fh:
-                fh.write(f"\n## {stamp} · 第 {self.step_index + 1} 步\n{question}\n")
+                fh.write(f"\n## {stamp} · 第 {self.step_index + 1} 步 · {kind}\n{text}\n")
         except OSError:
             pass
 

@@ -31,6 +31,7 @@ python3 scripts/smoke_ui.py         # UI 冒烟：把所有课程每一步渲染
 | `core/ocr.py` | ~95 | 编译并调用 `bin/ocr`、`bin/front` |
 | `core/pointer.py` | ~125 | 屏幕上的「点这里」红贴纸 |
 | `core/plan.py` | ~55 | 课程表（`plan.json`）：阶段/条目/目标/每日分钟数 |
+| `core/notes.py` | ~40 | 学员随手记（`notes.md`，gitignored）：写/读 |
 | `core/ai.py` | ~140 | DeepSeek key 查找、带图请求 |
 | `tools/check_courses.py` | ~750 | 课程文件批量校验（独立，不 import 项目代码） |
 | `tools/gen_section.py` | ~330 | 「生成今天这节」：DeepSeek 写本节 → 沙盒实测代码 → 校验 → 落盘 |
@@ -102,6 +103,7 @@ top.attributes("-topmost", True)
 coach/
 ├── app.py                    # UI 与交互（下面 §4 有函数索引）
 ├── plan.json                 # 课程表：目标 + 每日分钟 + 阶段清单（{ws,course} 或 {todo} 占位）
+├── notes.md                  # 学员随手记（个人数据，不提交；生成课程时参考）
 ├── 启动陪练.command           # 终端启动（继承终端的 TCC 权限）
 ├── core/
 │   ├── library.py            # Workspace / Course / Step dataclass + 解析
@@ -216,10 +218,11 @@ _plan_gen() 主线程：检查 key → _gen_busy=True → 卡片显示「生成�
 ```
 
 `gen_section.py` 内部：读课程地图（`<course>.map.md`）+ 学员反馈（`feedback/<course>.md`）
+和全局笔记（`notes.md`）
 → DeepSeek 生成本节 steps → 每个代码步在 `.gen-sandbox` 里编译/运行，真实输出写进 `output`
 → `library.parse_course` 校验 → 落盘 + 写 `verification-<course>.md` + 更新课程地图。
 `--mock` 离线跑内置样例（测试用）。**教学法规则的权威来源是 skill `coach-course-author`，
-改 skill 时同步更新该工具的 `SYSTEM_PROMPT`。**
+改 skill 时同步更新该工具的 `SYSTEM_PROMPT`；学员画像（10 年经验、跳过基础）也写在里面。**
 
 ---
 
@@ -232,6 +235,7 @@ _plan_gen() 主线程：检查 key → _gen_busy=True → 卡片显示「生成�
 | 首页大类 / 类里的模块 | `_build_home` / `_fill_home` / `_build_spaces` / `_fill_spaces` |
 | 课程表（plan.json / 今日卡片 / 心血来潮） | `core/plan.py` / `show_plan` / `_fill_plan` / `_plan_card` / `_plan_next` / `_plan_todo_count` / `_plan_copy_todo` / `_whim` |
 | 生成今天这节 / 学员反馈记录 | `_plan_gen` / `_gen_worker` / `_gen_finish` / `_note_feedback` / `tools/gen_section.py` |
+| 随手记（📝 / ⌘N） | `open_notes` / `core/notes.py` / `_note_feedback` |
 | 搜索 | `open_search` / `_search_update` / `_search_open` |
 | 课程列表 / 课程详情 | `_fill_courses` / `show_course_info` |
 | 播放页布局 | `_build_player` |

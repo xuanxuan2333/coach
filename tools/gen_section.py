@@ -31,7 +31,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from core import ai, library  # noqa: E402
+from core import ai, library, notes  # noqa: E402
 
 STEP_KEYS = ("title", "say", "tip", "warn", "check", "find", "point",
              "code", "output", "detail", "celebrate", "exercise", "diff",
@@ -40,6 +40,9 @@ STEP_KEYS = ("title", "say", "tip", "warn", "check", "find", "point",
 SYSTEM_PROMPT = (
     "你是「陪练 Coach」的课程写手，为求职冲刺的学员生成**一节**实操课（3~5 步）。"
     "规则：\n"
+    "0. 学员是 10 年经验的 Java 后端程序员：**跳过基础语法**，默认他会写代码；"
+    "直接讲架构、原理、选型、生产实践、源码级机制和坑。代码示例用进阶写法，"
+    "但仍要自包含、能独立编译运行。\n"
     "1. 案例驱动：每节围绕一个具体小目标（一个小功能/一个小作品），不念菜单；"
     "第 1 步先做出来，后面逐步改进。\n"
     "2. 一步只做一件事；编程课每加一个功能就运行一次、看一眼效果，不攒到最后。\n"
@@ -57,6 +60,8 @@ SYSTEM_PROMPT = (
     "做完应该看到什么」。\n"
     "8. 中文文案，语气鼓励、带点幽默；本节结束给一次 celebrate。\n"
     "9. 不引入超出本节目标的新知识。\n\n"
+    "10. 学员的随手笔记/反馈要优先参考：与本主题相关的点，调整本节重心、"
+    "把它做成案例或练习；相关但超纲的排进 rest_map；无关的忽略。\n\n"
     "输出：**只输出 JSON**，不要 markdown 代码块、不要任何解释文字，结构：\n"
     '{"pitch": "一句话开场悬念", "title": "本节标题", '
     '"steps": [ {...} ], "rest_map": ["后续小节标题", ...]}'
@@ -186,16 +191,25 @@ def load_existing(module_dir: Path, course_id: str) -> tuple[Path | None, dict |
     return None, None
 
 
-def ask_model(topic: str, existing: list[str], map_text: str, feedback: str,
-              section_no: int, max_tokens: int) -> dict:
+def build_user_prompt(topic: str, existing: list[str], map_text: str,
+                      feedback: str, notes_text: str, section_no: int) -> str:
+    """拼给模型的用户消息（纯函数，方便单测）。"""
     user = (
         f"主题：{topic}\n"
-        f"学员：求职冲刺（2026-02，AI Agent / Java 后端），每天 1~2 小时。\n"
+        f"学员：10 年经验 Java 后端，2026-02 求职 AI Agent 工程师 / Java 后端架构师，"
+        f"每天 1~2 小时，不教基础语法。\n"
         f"已有章节：{chr(10).join(existing) if existing else '（新课，这是第 1 节）'}\n"
         f"课程地图（后续计划）：\n{map_text or '（还没有）'}\n"
         f"学员反馈（生成时必须参考）：\n{feedback or '（还没有反馈）'}\n"
+        f"学员的随手笔记（想学的东西/想法，优先参考）：\n{notes_text or '（还没有笔记）'}\n"
         f"本次生成：第 {section_no} 节，3~5 步。只输出 JSON。"
     )
+    return user
+
+
+def ask_model(topic: str, existing: list[str], map_text: str, feedback: str,
+              notes_text: str, section_no: int, max_tokens: int) -> dict:
+    user = build_user_prompt(topic, existing, map_text, feedback, notes_text, section_no)
     reply = ai.ask([{"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user}],
                    timeout=300, max_tokens=max_tokens)
@@ -229,6 +243,7 @@ def generate(args) -> dict:
 
     feedback = read_feedback(module_dir, args.course)
     map_text = read_map(module_dir, args.course)
+    notes_text = notes.read()
     existing_titles = []
     if existing:
         for s in (existing.get("steps") or []):
@@ -261,8 +276,8 @@ def generate(args) -> dict:
             "rest_map": ["用函数重构", "读文件并统计行数"],
         }
     else:
-        section = ask_model(topic, existing_titles, map_text, feedback, section_no,
-                            args.max_tokens)
+        section = ask_model(topic, existing_titles, map_text, feedback, notes_text,
+                            section_no, args.max_tokens)
 
     steps = clean_steps(section.get("steps") or [])
     if not steps:

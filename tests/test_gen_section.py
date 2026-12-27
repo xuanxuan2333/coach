@@ -6,12 +6,14 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 MODULE = REPO / "workspaces" / "单元测试生成模块"
 COURSE = "ut-gen-course"
+sys.path.insert(0, str(REPO))
 
 
 def run_gen(*extra: str) -> tuple[int, dict]:
@@ -77,6 +79,30 @@ class GenSectionTest(unittest.TestCase):
                       encoding="utf-8")
         code, payload = run_gen("--todo", "测试课：写个会数数的脚本")
         self.assertEqual(code, 0, payload)  # 能带上反馈生成，不报错
+
+    def test_user_prompt_includes_notes(self) -> None:
+        from tools import gen_section
+        prompt = gen_section.build_user_prompt(
+            "Redis 缓存", ["第 1 节"], "", "看不懂 hash", "想学持久化 RDB/AOF", 2)
+        self.assertIn("第 2 节", prompt)
+        self.assertIn("想学持久化 RDB/AOF", prompt)
+        self.assertIn("看不懂 hash", prompt)
+
+    def test_global_notes_are_read_during_generation(self) -> None:
+        import argparse
+        from tools import gen_section
+        tmp = Path(tempfile.mkdtemp()) / "notes.md"
+        tmp.write_text("## 2026-01-01 09:00\n想多练事务和索引\n", encoding="utf-8")
+        orig = gen_section.notes.NOTES_PATH
+        gen_section.notes.NOTES_PATH = tmp
+        try:
+            args = argparse.Namespace(
+                into=MODULE.name, course=COURSE, todo="测试课：写个会数数的脚本",
+                emoji="🧪", category="编程基础", desc="", mock=True, max_tokens=8000)
+            result = gen_section.generate(args)
+            self.assertTrue(result.get("ok"), result)  # 生成流程会读全局笔记且不崩
+        finally:
+            gen_section.notes.NOTES_PATH = orig
 
     def test_bad_course_id_fails_cleanly(self) -> None:
         code, payload = run_gen("--course", "bad/id!")
