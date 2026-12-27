@@ -1519,7 +1519,8 @@ class CoachApp:
                          daemon=True).start()
 
     def _patch_worker(self, ws_name: str, course_id: str, at: int, note_text: str) -> None:
-        cmd = [sys.executable, str(BASE / "tools" / "gen_section.py"), "--patch",
+        """让 AI 分析笔记：当场补课 + 判断是否要重构后续（先提案，不落盘）。"""
+        cmd = [sys.executable, str(BASE / "tools" / "gen_section.py"), "--propose",
                "--into", ws_name, "--course", course_id, "--at", str(at), "--note", note_text]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
@@ -1531,12 +1532,127 @@ class CoachApp:
             except json.JSONDecodeError:
                 payload = {"ok": False, "error": (r.stderr or out)[:300] or f"退出码 {r.returncode}"}
         except subprocess.TimeoutExpired:
-            payload = {"ok": False, "error": "补课超时（>10 分钟），稍后再记一条试试"}
+            payload = {"ok": False, "error": "分析超时（>10 分钟），稍后再记一条试试"}
         except OSError as exc:
             payload = {"ok": False, "error": f"起不了生成进程：{exc}"}
+        payload["into"] = ws_name
+        payload["course"] = course_id
+        payload["note"] = note_text
         self.q.put(("patch", 0, payload))
 
-    def _patch_finish(self, payload: dict) -> None:
+    def _propose_finish(self, payload: dict) -> None:
+        self._patch_busy = False
+        if not payload.get("ok"):
+            self.home_status.configure(
+                text=f"补课失败：{payload.get('error', '')}（笔记已记下，下次生成会参考）", fg=WARN)
+            return
+        if payload.get("proposal"):
+            self._proposal_dialog(payload)
+        else:
+            self._launch_apply(payload, include_proposal=False)
+
+    def _proposal_dialog(self, payload: dict) -> None:
+        proposal = payload.get("proposal") or {}
+        win = getattr(self, "_prop_win", None)
+        if win is not None and win.winfo_exists():
+            win.destroy()
+        win = tk.Toplevel(self.root)
+        self._prop_win = win
+        win.title("🧑‍🏫 老师建议调整课程后续")
+        win.configure(bg=BG)
+        win.attributes("-topmost", True)
+        win.geometry(f"430x520+{max(20, self.root.winfo_x() + PANEL_W + 16)}+{max(30, self.root.winfo_y())}")
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+
+        tk.Label(win, text="基于你刚记的这一笔，老师建议：", bg=BG, fg=TEXT,
+                 font=self.f_title, anchor="w", justify="left").pack(fill="x", padx=18, pady=(14, 4))
+        tk.Label(win, text=str(proposal.get("summary") or ""), bg=BG, fg="#E6E9EF",
+                 font=self.f_small, anchor="w", justify="left", wraplength=390
+                 ).pack(fill="x", padx=18, pady=(0, 2))
+        reason = str(proposal.get("reason") or "")
+        if reason:
+            tk.Label(win, text=f"理由：{reason}", bg=BG, fg=MUTED, font=self.f_tiny,
+                     anchor="w", justify="left", wraplength=390).pack(fill="x", padx=18)
+        tail = [s for s in (proposal.get("new_tail") or []) if isinstance(s, dict)]
+        body = tk.Text(win, bg=CODE_BG, fg="#D5D9E2", bd=0, highlightthickness=0,
+                       wrap="char", padx=12, pady=10, font=self.f_small, height=8, width=1)
+        body.pack(fill="both", expand=True, padx=18, pady=(10, 4))
+        lines = [f"将当前步之后的 {len(tail)} 步整体换成：", ""]
+        lines.extend(f"{i + 1}. {s.get('title', '')}" for i, s in enumerate(tail[:8]))
+        rest = [str(x) for x in (proposal.get("rest_map") or []) if str(x).strip()]
+        if rest:
+            lines.append("")
+            lines.append(f"课程地图更新为：{'、'.join(rest[:6])}")
+        lines.append("")
+        lines.append("（已有的进度不受影响，改的是后面的内容）")
+        body.insert("1.0", "\n".join(lines))
+        body.configure(state="disabled")
+
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(fill="x", padx=18, pady=12)
+        self._btn(bar, "仅记笔记", lambda: self._decline(payload), "quiet").pack(side="left")
+        self._btn(bar, "只补课", lambda: self._launch_apply(payload, include_proposal=False),
+                  "ghost").pack(side="right", padx=(8, 0))
+        self._btn(bar, "应用改动", lambda: self._launch_apply(payload, include_proposal=True),
+                  "primary").pack(side="right")
+        win.bind("<Escape>", lambda _e: self._decline(payload))
+
+    def _decline(self, payload: dict) -> None:
+        win = getattr(self, "_prop_win", None)
+        if win is not None and win.winfo_exists():
+            win.destroy()
+        self._prop_win = None
+        self.home_status.configure(text="已记下 ✓ 课程保持原样", fg=GREEN)
+
+    def _launch_apply(self, payload: dict, include_proposal: bool) -> None:
+        win = getattr(self, "_prop_win", None)
+        if win is not None and win.winfo_exists():
+            win.destroy()
+        self._prop_win = None
+        if self._patch_busy:
+            return
+        plan = {
+            "into": payload.get("into"),
+            "course": payload.get("course"),
+            "patch": payload.get("patch") or [],
+            "patch_at": payload.get("patch_at") or 1,
+            "proposal": payload.get("proposal") if include_proposal else None,
+            "note": payload.get("note") or "",
+        }
+        plan_path = BASE / ".cache" / "apply-plan.json"
+        try:
+            plan_path.parent.mkdir(parents=True, exist_ok=True)
+            plan_path.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            self.home_status.configure(text=f"方案没存上：{exc}", fg=WARN)
+            return
+        self._patch_busy = True
+        self.home_status.configure(text="正在应用改动…", fg=MUTED)
+        threading.Thread(target=self._apply_worker, args=(plan_path,), daemon=True).start()
+
+    def _apply_worker(self, plan_path) -> None:
+        cmd = [sys.executable, str(BASE / "tools" / "gen_section.py"), "--apply",
+               "--plan", str(plan_path)]
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            out = (r.stdout or "").strip()
+            try:
+                payload = json.loads(out)
+                if not isinstance(payload, dict):
+                    payload = {"ok": False, "error": out[:300] or f"退出码 {r.returncode}"}
+            except json.JSONDecodeError:
+                payload = {"ok": False, "error": (r.stderr or out)[:300] or f"退出码 {r.returncode}"}
+        except subprocess.TimeoutExpired:
+            payload = {"ok": False, "error": "应用超时（>5 分钟）"}
+        except OSError as exc:
+            payload = {"ok": False, "error": f"起不了进程：{exc}"}
+        try:
+            plan_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        self.q.put(("apply", 0, payload))
+
+    def _apply_finish(self, payload: dict) -> None:
         self._patch_busy = False
         cur = self._current()
         keep = (cur[0].id, cur[1].id, self.step_index) if cur is not None else None
@@ -1554,10 +1670,10 @@ class CoachApp:
                             break
                     break
             self.home_status.configure(
-                text=f"✓ {payload.get('msg', '补课完成')} —— 点「下一步」接着学", fg=GREEN)
+                text=f"✓ {payload.get('msg', '改好了')} —— 点「下一步」接着学", fg=GREEN)
         else:
             self.home_status.configure(
-                text=f"补课失败：{payload.get('error', '')}（笔记已记下，下次生成会参考）", fg=WARN)
+                text=f"应用失败：{payload.get('error', '')}（课程保持原样，笔记还在）", fg=WARN)
 
     def _plan_card(self, parent) -> None:
         kind, stage, item, ws, course = self._plan_next()
@@ -3012,7 +3128,10 @@ class CoachApp:
                     self._gen_finish(payload)
                     continue
                 if kind == "patch":
-                    self._patch_finish(payload)
+                    self._propose_finish(payload)
+                    continue
+                if kind == "apply":
+                    self._apply_finish(payload)
                     continue
                 if kind == "tools":
                     if payload:

@@ -224,10 +224,13 @@ _plan_gen() 主线程：检查 key → _gen_busy=True → 卡片显示「生成�
 `--mock` 离线跑内置样例（测试用）。**教学法规则的权威来源是 skill `coach-course-author`，
 改 skill 时同步更新该工具的 `SYSTEM_PROMPT`；学员画像（10 年经验、跳过基础）也写在里面。**
 
-`--patch --at N --note "..."` 是「现场补课」模式：学员在课程里记笔记时，生成 2~4 步小灶
-插到第 N 步之后（当前步为 k 时传 k+1），练习步必带参考答案，代码同样沙盒实测。
-App 端 `_start_patch` / `_patch_worker` / `_patch_finish`：补完 reload 后**留在原课程原步骤**，
-学员点「下一步」直接进补课内容。
+`--propose --at N --note "..."` 是「现场提案」模式（不落盘）：AI 分析笔记，返回当场补课
+`patch`（2~4 步，插到第 N 步之后）+ 可选的 `proposal`（把当前步之后所有剩余步骤整体换成
+`new_tail`，含 summary/reason/rest_map 供学员决策）。App 端 `_propose_finish` 有提案时弹
+`_proposal_dialog`（应用改动 / 只补课 / 仅记笔记），用户批准后把方案写进
+`.cache/apply-plan.json`，再调 `--apply --plan` 落盘；`_apply_finish` 补完 reload 后
+**留在原课程原步骤**。patch 和 new_tail 的代码都会沙盒实测，合并结果必须过
+`library.parse_course` 才写文件。
 
 ---
 
@@ -240,7 +243,7 @@ App 端 `_start_patch` / `_patch_worker` / `_patch_finish`：补完 reload 后**
 | 首页大类 / 类里的模块 | `_build_home` / `_fill_home` / `_build_spaces` / `_fill_spaces` |
 | 课程表（plan.json / 今日卡片 / 心血来潮） | `core/plan.py` / `show_plan` / `_fill_plan` / `_plan_card` / `_plan_next` / `_plan_todo_count` / `_plan_copy_todo` / `_whim` |
 | 生成今天这节 / 学员反馈记录 | `_plan_gen` / `_gen_worker` / `_gen_finish` / `_note_feedback` / `tools/gen_section.py` |
-| 随手记（📝 / ⌘N，课程里记一笔当场补课） | `open_notes` / `core/notes.py` / `_note_feedback` / `_start_patch` / `_patch_worker` / `_patch_finish` |
+| 随手记（📝 / ⌘N，记一笔 → 提案 → 你批准才改课） | `open_notes` / `core/notes.py` / `_note_feedback` / `_start_patch` / `_patch_worker` / `_propose_finish` / `_proposal_dialog` / `_launch_apply` / `_apply_worker` / `_apply_finish` |
 | 搜索 | `open_search` / `_search_update` / `_search_open` |
 | 课程列表 / 课程详情 | `_fill_courses` / `show_course_info` |
 | 播放页布局 | `_build_player` |
@@ -415,8 +418,8 @@ DeepSeek 带图答疑、课程 JSON 格式 + schema + 校验器 + 生成提示�
 「心血来潮」临时开课提示词）、
 「生成今天这节」（AI 现写本节 3~5 步 → 沙盒实测代码 → 校验 → 落盘；学员 AI 提问自动记进
 feedback，下一节生成时带着走）、
-「随手记 + 现场补课」（📝/⌘N 记笔记；在课程里记一笔，AI 当场生成 2~4 步小灶插到当前步之后，
-补完留在原位置接着学）。
+「随手记 + 现场提案」（📝/⌘N 记笔记；AI 分析后给出当场补课 + 可选的重构提案——把当前步之后的
+内容整体重写，弹窗让学员选「应用改动 / 只补课 / 仅记笔记」，批准才落盘，补完留在原位置）。
 
 还没做的（欢迎接手）：
 

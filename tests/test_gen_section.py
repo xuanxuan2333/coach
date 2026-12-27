@@ -106,19 +106,48 @@ class GenSectionTest(unittest.TestCase):
 
     def test_patch_inserts_after_current_step(self) -> None:
         run_gen("--todo", "测试课：写个会数数的脚本")
-        code, payload = run_gen("--patch", "--at", "2",
+        code, payload = run_gen("--propose", "--at", "2",
                                 "--note", "range 的第三个参数没看懂，想多练")
         self.assertEqual(code, 0, payload)
-        self.assertEqual(payload["added"], 2)
+        self.assertEqual(len(payload["patch"]), 2)
+        self.assertTrue(payload.get("proposal"))
+        # propose 不落盘：课程文件保持 3 步
         course_file = next(f for f in MODULE.glob("*.json")
                            if not f.name.startswith("_"))
         data = json.loads(course_file.read_text(encoding="utf-8"))
-        self.assertEqual(len(data["steps"]), 5)  # 3 步 + 插 2 步
+        self.assertEqual(len(data["steps"]), 3)
+
+        # 按批准方案 apply：3 步 → 2 补课 + 3 重构尾巴 = 7 步
+        plan = {"into": MODULE.name, "course": COURSE, "patch": payload["patch"],
+                "patch_at": payload["patch_at"], "proposal": payload["proposal"],
+                "note": "range 没看懂"}
+        plan_file = MODULE.parent / "ut-apply-plan.json"
+        plan_file.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        try:
+            code2, payload2 = run_gen("--apply", "--plan", str(plan_file))
+        finally:
+            plan_file.unlink(missing_ok=True)
+        self.assertEqual(code2, 0, payload2)
+        self.assertEqual(payload2["added"], 2)
+        self.assertEqual(payload2["replaced"], 3)
+        data = json.loads(course_file.read_text(encoding="utf-8"))
+        titles = [s["title"] for s in data["steps"]]
+        self.assertEqual(len(data["steps"]), 7)
         self.assertTrue(data["steps"][2]["title"].startswith("补"), data["steps"][2])
-        # 练习步是插入的第 2 步
-        self.assertTrue(data["steps"][3].get("exercise"))
+        self.assertIn("重构：抽一个倒计数函数", titles)
+        self.assertTrue(data["steps"][5].get("exercise"))  # 新尾巴里的练习步
         ver = (MODULE / f"verification-{COURSE}.md").read_text(encoding="utf-8")
         self.assertIn("补课", ver)
+        self.assertIn("重构", ver)
+        m = (MODULE / f"{COURSE}.map.md").read_text(encoding="utf-8")
+        self.assertIn("待生成", m)
+
+    def test_propose_without_restructure(self) -> None:
+        run_gen("--todo", "测试课：写个会数数的脚本")
+        code, payload = run_gen("--propose", "--at", "2", "--note", "不需要重构")
+        self.assertEqual(code, 0, payload)
+        self.assertIsNone(payload.get("proposal"))
+        self.assertEqual(len(payload["patch"]), 2)
 
     def test_patch_prompt_includes_note_and_current_step(self) -> None:
         from tools import gen_section

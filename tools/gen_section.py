@@ -7,6 +7,8 @@
     python3 tools/gen_section.py --todo "Java 集合与泛型…" \\
         --into 学习Java核心 --course java-collections --emoji ☕ --category 编程基础
     python3 tools/gen_section.py --ws 学习SpringAI --course idea-springai-07-polish  # 追加下一节
+    python3 tools/gen_section.py --propose --into 模块 --course 课程 --at N --note "…"  # 分析笔记
+    python3 tools/gen_section.py --apply --plan 方案.json      # 按学员批准落盘
     python3 tools/gen_section.py --mock ...        # 离线测试：不发网络，用内置样例
 
 流程：
@@ -68,17 +70,23 @@ SYSTEM_PROMPT = (
 )
 
 PATCH_SYSTEM_PROMPT = (
-    "你是「陪练 Coach」的一对一老师。学员正在上课，当场提了一个问题，"
-    "你要在**他当前这一步后面**补一小段「小灶」（2~4 步）。规则：\n"
-    "1. 第一步直接回应他的疑问：把这点讲透，给一个最小可运行示例；\n"
-    "2. 中间可以补一个变体示例或原理对比，帮他真正吃透；\n"
-    "3. 最后必须给一个练习步（exercise:true）：check 写验收标准，"
-    "detail 写参考答案，2~5 分钟能做完；\n"
-    "4. 不引入和疑问无关的新知识；代码自包含、能独立编译运行，"
-    "我会在沙盒里真实运行，所以不要编 output；\n"
-    "5. 学员是 10 年经验的 Java 后端：跳过基础语法，直接讲原理和坑；\n"
-    "6. 中文文案，语气像真人老师，最后一步给一次 celebrate。\n\n"
-    "只输出 JSON，不要 markdown 代码块：{\"steps\": [ {...} ]}"
+    "你是「陪练 Coach」的一对一老师。学员正在上课，当场提了一个问题/想法，"
+    "你要给出**两部分**：\n"
+    "1) patch：当场补课 2~4 步，插到他当前这一步后面。第一步直接回应疑问"
+    "（给一个最小可运行示例）；中间补变体示例或原理对比；最后必须给一个练习步"
+    "（exercise:true，check 写验收标准，detail 写参考答案）。"
+    "如果一句话就能讲清且不需要练习，patch 可以为空数组。\n"
+    "2) proposal：判断这条反馈是否需要**重构课程后续内容**。如果需要："
+    "把当前这一步之后的所有剩余步骤整体换成新的 new_tail（2~8 步，必须含练习"
+    "和结尾 celebrate），并给出更新后的课程地图 rest_map；"
+    "summary 用一两句话说明「我打算把后面的课改成什么、为什么」，供学员决策；"
+    "reason 简短说明依据。如果不需要大改，proposal 为 null。\n"
+    "其他规则：代码自包含、能独立编译运行（我会沙盒实测，所以不要编 output）；"
+    "学员是 10 年经验的 Java 后端，跳过基础语法直接讲原理和坑；中文文案，"
+    "语气像真人老师。\n\n"
+    "只输出 JSON，不要 markdown 代码块：\n"
+    '{"patch": [...], "proposal": {"summary": "...", "reason": "...", '
+    '"new_tail": [...], "rest_map": [...]} 或 null}'
 )
 
 
@@ -416,15 +424,14 @@ def build_patch_prompt(course_title: str, cur_title: str, cur_say: str,
 
 
 def ask_patch(course_title: str, cur_title: str, cur_say: str, note_text: str,
-              max_tokens: int) -> list[dict]:
-    user = build_patch_prompt(course_title, cur_title, cur_say, note_text)
-    reply = ai.ask([{"role": "system", "content": PATCH_SYSTEM_PROMPT},
-                    {"role": "user", "content": user}],
-                   timeout=300, max_tokens=max_tokens)
-    data = json.loads(strip_json(reply))
-    if not isinstance(data, dict) or not isinstance(data.get("steps"), list):
-        raise ai.AIError("模型输出的 JSON 结构不对（缺 steps 数组）")
-    return clean_steps(data["steps"])
+              max_tokens: int) -> dict:
+    """旧接口，保留兼容（新流程用 propose()）。"""
+    data = json.loads(strip_json(ai.ask(
+        [{"role": "system", "content": PATCH_SYSTEM_PROMPT},
+         {"role": "user", "content": build_patch_prompt(
+             course_title, cur_title, cur_say, note_text)}],
+        timeout=300, max_tokens=max_tokens)))
+    return data
 
 
 MOCK_PATCH_STEPS = [
@@ -438,8 +445,47 @@ MOCK_PATCH_STEPS = [
 ]
 
 
-def patch(args) -> dict:
-    """现场补课：把 2~4 步小灶插到课程指定位置（当前步之后）。"""
+MOCK_PROPOSAL = {
+    "summary": "把后面剩余步骤整体换成函数式重构和边界练习，更贴合你想多练的方向",
+    "reason": "学员想多练 range 边界与函数",
+    "new_tail": [
+        {"title": "重构：抽一个倒计数函数", "say": "把倒着数抽成函数 count_down(n)，跑一遍。",
+         "code": "def count_down(n):\n    for i in range(n, 0, -1):\n        print(i)\n    print(\"发射！\")\n\ncount_down(3)"},
+        {"title": "练习：count_down(0) 会怎样", "exercise": True,
+         "say": "跑 count_down(0) 和 count_down(1)，说出结果和为什么。",
+         "check": "能说出 range(n, 0, -1) 在 n<=0 时为空",
+         "detail": "## 参考答案\ncount_down(0)：range(0, 0, -1) 为空，只打印「发射！」。\n\n## 为什么\n起点=终点即空区间。"},
+        {"title": "收尾：边界自查清单", "say": "把 range 的边界规则写进自己的笔记。",
+         "celebrate": "🎉 边界问题再也难不倒你"},
+    ],
+    "rest_map": ["错误处理", "文件读写"],
+}
+
+
+def _validate_merged(module_dir: Path, merged: dict) -> str | None:
+    """校验合并后的课程，返回错误文本（None = 通过）。"""
+    check_file = module_dir / ".__gen-check.json"
+    check_file.write_text(json.dumps(merged, ensure_ascii=False, indent=2),
+                          encoding="utf-8")
+    try:
+        library.parse_course(check_file)
+        return None
+    except library.CourseError as exc:
+        return str(exc)
+    finally:
+        check_file.unlink(missing_ok=True)
+
+
+def _verify_sandbox(module_dir: Path, steps: list[dict]) -> list[str]:
+    sandbox = module_dir / ".gen-sandbox"
+    if sandbox.exists():
+        shutil.rmtree(sandbox, ignore_errors=True)
+    sandbox.mkdir(parents=True, exist_ok=True)
+    return verify_steps(steps, sandbox)
+
+
+def propose(args) -> dict:
+    """分析学员笔记：返回当场补课 patch + 可选的重构提案，不落盘。"""
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.course):
         return {"ok": False, "error": "课程 id 只能含字母/数字/-/_"}
     if "/" in args.into or ".." in args.into:
@@ -452,84 +498,170 @@ def patch(args) -> dict:
     if existing is None or course_path is None:
         return {"ok": False, "error": f"没找到课程 {args.course}（要先有课程文件）"}
     steps = list(existing.get("steps") or [])
-    at = max(1, min(int(args.at or len(steps)), len(steps) + 1))
-    cur = steps[at - 1] if at - 1 < len(steps) else {}
     if not steps:
         return {"ok": False, "error": "这门课还没有步骤"}
+    at = max(1, min(int(args.at or 1), len(steps) + 1))
+    cur = steps[at - 1] if at - 1 < len(steps) else {}
 
     if args.mock:
-        new_steps = [dict(s) for s in MOCK_PATCH_STEPS]
+        patch_steps = [dict(s) for s in MOCK_PATCH_STEPS]
+        proposal = None if "不需要重构" in note_text else json.loads(json.dumps(MOCK_PROPOSAL))
     else:
-        new_steps = ask_patch(str(existing.get("title") or ""),
-                              str(cur.get("title") or ""),
-                              str(cur.get("say") or ""),
-                              note_text, args.max_tokens)
-    if not new_steps:
-        return {"ok": False, "error": "模型没生成补课步骤"}
+        data = json.loads(strip_json(ai.ask(
+            [{"role": "system", "content": PATCH_SYSTEM_PROMPT},
+             {"role": "user", "content": build_patch_prompt(
+                 str(existing.get("title") or ""), str(cur.get("title") or ""),
+                 str(cur.get("say") or ""), note_text)}],
+            timeout=300, max_tokens=args.max_tokens)))
+        patch_steps = clean_steps(data.get("patch") or [])
+        proposal = data.get("proposal")
+        if not isinstance(proposal, dict) or not isinstance(proposal.get("new_tail"), list):
+            proposal = None
+        else:
+            proposal["new_tail"] = clean_steps(proposal["new_tail"])
 
-    sandbox = module_dir / ".gen-sandbox"
-    if sandbox.exists():
-        shutil.rmtree(sandbox, ignore_errors=True)
-    sandbox.mkdir(parents=True, exist_ok=True)
-    verify_log = verify_steps(new_steps, sandbox)
+    tail = (proposal or {}).get("new_tail") or []
+    if not patch_steps and not tail:
+        return {"ok": False, "error": "模型没给出任何内容，重试一次"}
 
-    merged = list(existing.get("steps") or [])
-    merged[at:at] = new_steps
-    new_course = dict(existing)
-    new_course["steps"] = merged
-    check_file = module_dir / ".__gen-check.json"
-    check_file.write_text(json.dumps(new_course, ensure_ascii=False, indent=2),
-                          encoding="utf-8")
-    try:
-        library.parse_course(check_file)
-    except library.CourseError as exc:
-        check_file.unlink(missing_ok=True)
-        shutil.rmtree(sandbox, ignore_errors=True)
-        return {"ok": False, "error": f"补课内容没过校验：{exc}"}
-    check_file.unlink(missing_ok=True)
+    _verify_sandbox(module_dir, patch_steps)
+    _verify_sandbox(module_dir, tail)
+    shutil.rmtree(module_dir / ".gen-sandbox", ignore_errors=True)
 
-    course_path.write_text(json.dumps(new_course, ensure_ascii=False, indent=2) + "\n",
-                           encoding="utf-8")
-    ver = module_dir / f"verification-{args.course}.md"
-    record = (f"\n## 补课 · {time.strftime('%Y-%m-%d %H:%M')} · 插在第 {at} 步之后\n"
-              f"学员当场提出：{note_text[:200]}\n\n" + "\n".join(verify_log) + "\n")
-    try:
-        with open(ver, "a", encoding="utf-8") as fh:
-            fh.write(record)
-    except OSError:
-        pass
-    shutil.rmtree(sandbox, ignore_errors=True)
+    # 校验「补课后」的课程；再校验「补课+重构」的课程
+    merged = list(steps)
+    merged[at:at] = patch_steps
+    if patch_steps:
+        err = _validate_merged(module_dir, dict(existing, steps=merged))
+        if err:
+            return {"ok": False, "error": f"补课内容没过校验：{err}"}
+    note = ""
+    if proposal:
+        cut = at + len(patch_steps)
+        merged_tail = list(merged[:cut]) + tail
+        err = _validate_merged(module_dir, dict(existing, steps=merged_tail))
+        if err:
+            proposal = None
+            note = "（重构提案没过校验，已丢弃，只保留补课）"
 
-    titles = "、".join(str(s.get("title", "")) for s in new_steps[:2])
+    msg = f"补课 {len(patch_steps)} 步" + (f" + 重构提案（替换 {len(tail)} 步）" if proposal else "")
     return {
         "ok": True,
         "course": str(course_path.relative_to(REPO)),
-        "added": len(new_steps),
-        "at": at,
-        "msg": f"已补 {len(new_steps)} 步（{titles}…）",
+        "patch": patch_steps,
+        "patch_at": at,
+        "proposal": proposal,
+        "msg": msg + note,
     }
+
+
+def apply_plan(args) -> dict:
+    """按学员批准的方案落盘：补课 +（可选）重构后续内容。"""
+    plan_path = Path(args.plan)
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "error": f"读不了方案文件：{exc}"}
+    if not isinstance(plan, dict):
+        return {"ok": False, "error": "方案文件格式不对"}
+    into = str(plan.get("into") or "")
+    course_id = str(plan.get("course") or "")
+    if "/" in into or ".." in into or not re.fullmatch(r"[A-Za-z0-9_-]+", course_id):
+        return {"ok": False, "error": "方案里的模块/课程 id 不合法"}
+    module_dir = REPO / "workspaces" / into
+    course_path, existing = load_existing(module_dir, course_id)
+    if existing is None or course_path is None:
+        return {"ok": False, "error": f"没找到课程 {course_id}"}
+    steps = list(existing.get("steps") or [])
+    patch_steps = [s for s in (plan.get("patch") or []) if isinstance(s, dict)]
+    patch_at = max(1, min(int(plan.get("patch_at") or 1), len(steps) + 1))
+    proposal = plan.get("proposal")
+    tail = []
+    rest_map = []
+    if isinstance(proposal, dict):
+        tail = [s for s in (proposal.get("new_tail") or []) if isinstance(s, dict)]
+        rest_map = [str(x) for x in (proposal.get("rest_map") or []) if str(x).strip()]
+
+    merged = list(steps)
+    merged[patch_at:patch_at] = patch_steps
+    replaced = 0
+    if tail:
+        cut = patch_at + len(patch_steps)
+        merged = merged[:cut] + tail
+        replaced = len(tail)
+
+    err = _validate_merged(module_dir, dict(existing, steps=merged))
+    if err:
+        return {"ok": False, "error": f"方案没过校验：{err}"}
+
+    new_course = dict(existing)
+    new_course["steps"] = merged
+    course_path.write_text(json.dumps(new_course, ensure_ascii=False, indent=2) + "\n",
+                           encoding="utf-8")
+
+    # 验证记录
+    ver = module_dir / f"verification-{course_id}.md"
+    lines = [f"\n## 现场补课/重构 · {time.strftime('%Y-%m-%d %H:%M')}",
+             f"学员当场提出：{str(plan.get('note') or '')[:200]}"]
+    if patch_steps:
+        lines.append(f"补课 {len(patch_steps)} 步（插在第 {patch_at} 步之后）")
+    if tail:
+        lines.append(f"重构：第 {patch_at + len(patch_steps)} 步之后整体替换为 {len(tail)} 步"
+                     f"（{str((proposal or {}).get('summary') or '')[:120]}）")
+    try:
+        with open(ver, "a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+    except OSError:
+        pass
+
+    # 课程地图
+    if rest_map:
+        kept_titles = [str((s or {}).get("title") or "") for s in merged]
+        map_lines = [f"# {new_course.get('title')}", ""]
+        map_lines.extend(f"- {t}" for t in kept_titles)
+        map_lines.append("")
+        map_lines.append("## 待生成")
+        map_lines.extend(f"- {t}" for t in rest_map)
+        (module_dir / f"{course_id}.map.md").write_text(
+            "\n".join(map_lines) + "\n", encoding="utf-8")
+
+    msg = (f"已补 {len(patch_steps)} 步" if patch_steps else "")
+    if tail:
+        msg += ("，并" if msg else "已") + f"按你的确认重写了后面 {replaced} 步"
+    return {"ok": True, "course": str(course_path.relative_to(REPO)),
+            "added": len(patch_steps), "replaced": replaced, "msg": msg}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="生成下一节课程（DeepSeek 写课 + 沙盒实测 + 落盘）")
     ap.add_argument("--todo", default="", help="主题（新建课程时给）")
     ap.add_argument("--into", default="", help="目标模块目录名（workspaces/ 下）")
-    ap.add_argument("--course", required=True, help="课程 id")
+    ap.add_argument("--course", default="", help="课程 id（apply 模式从方案文件里读，可省略）")
     ap.add_argument("--emoji", default="", help="新模块的图标")
     ap.add_argument("--desc", default="", help="新模块的简介")
     ap.add_argument("--category", default="", help="新模块的大类")
     ap.add_argument("--max-tokens", type=int, default=8000, help="模型输出上限")
     ap.add_argument("--mock", action="store_true", help="离线测试：不发网络")
-    ap.add_argument("--patch", action="store_true", help="现场补课模式：插到当前步之后")
+    ap.add_argument("--propose", action="store_true", help="分析学员笔记：返回补课+重构提案（不落盘）")
+    ap.add_argument("--apply", action="store_true", help="按学员批准的方案落盘")
+    ap.add_argument("--plan", default="", help="apply 模式：学员批准的方案 JSON 文件")
     ap.add_argument("--at", type=int, default=1, help="补课插入位置（0 起的步序号，插到它前面；当前步为 k 时传 k+1）")
     ap.add_argument("--note", default="", help="学员当场提出的问题/想法")
     args = ap.parse_args()
 
-    if not args.into:
+    if not args.into and not args.apply:
         print(json.dumps({"ok": False, "error": "缺 --into 模块目录"}, ensure_ascii=False))
         return 2
+    if not args.course and not args.apply:
+        print(json.dumps({"ok": False, "error": "缺 --course 课程 id"}, ensure_ascii=False))
+        return 2
     try:
-        result = patch(args) if args.patch else generate(args)
+        if args.propose:
+            result = propose(args)
+        elif args.apply:
+            result = apply_plan(args)
+        else:
+            result = generate(args)
     except ai.AIError as exc:
         result = {"ok": False, "error": str(exc)}
     except (OSError, ValueError, json.JSONDecodeError) as exc:
