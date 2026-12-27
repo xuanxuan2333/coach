@@ -40,7 +40,8 @@ class Pet:
         if not path.exists():
             return None
         try:
-            photo = tk.PhotoImage(file=str(path))
+            # 显式 master：多窗口/多 root 时图片才不会串到别的 Tcl 解释器里
+            photo = tk.PhotoImage(master=self.canvas, file=str(path))
             if photo.width() > self.size:
                 factor = max(1, round(max(photo.width(), photo.height()) / self.size))
                 photo = photo.subsample(factor, factor)

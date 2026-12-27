@@ -39,37 +39,38 @@ class NotesTest(unittest.TestCase):
         self.assertIn("第 4 条", short)  # 最新的在尾部，截断后仍在
 
     def test_app_dialog_saves_note(self) -> None:
-        os.environ["COACH_NO_PROGRESS"] = "1"
-        import sys
-        import tkinter as tk
-        sys.path.insert(0, str(REPO))
-        from app import CoachApp
-
-        root = tk.Tk()
-        app = CoachApp(root)
-        notes.NOTES_PATH = self.tmp
-        app.open_notes()
-        root.update()
-        win = app._notes_win
-
-        def find(w, pred):
-            for ch in w.winfo_children():
-                if pred(ch):
-                    return ch
-                r = find(ch, pred)
-                if r is not None:
-                    return r
-            return None
-
-        entry = find(win, lambda w: isinstance(w, tk.Text) and str(w.cget("state")) == "normal")
-        self.assertIsNotNone(entry)
-        entry.insert("1.0", "想学 CompletableFuture 的坑")
-        btn = find(win, lambda w: isinstance(w, tk.Label) and w.cget("text") == "保存")
-        self.assertIsNotNone(btn)
-        btn.event_generate("<Button-1>")
-        root.update()
-        self.assertIn("想学 CompletableFuture 的坑", self.tmp.read_text(encoding="utf-8"))
-        root.destroy()
+        """Tk 测试放子进程：多 root 会让本进程的 Tcl 图片/定时器串掉。"""
+        import subprocess
+        import sys as _sys
+        script = (
+            "import os, sys, tkinter as tk\n"
+            "os.environ['COACH_NO_PROGRESS'] = '1'\n"
+            f"sys.path.insert(0, {str(REPO)!r})\n"
+            "from core import notes, profile\n"
+            "from pathlib import Path as P\n"
+            f"notes.NOTES_PATH = P({str(self.tmp)!r})\n"
+            f"profile.PROFILE_PATH = P({str(self.tmp.with_suffix('.profile.json'))!r})\n"
+            "from app import CoachApp\n"
+            "root = tk.Tk(); app = CoachApp(root)\n"
+            "app.open_notes(); root.update()\n"
+            "win = app._notes_win\n"
+            "def find(w, pred):\n"
+            "    for ch in w.winfo_children():\n"
+            "        if pred(ch): return ch\n"
+            "        r = find(ch, pred)\n"
+            "        if r is not None: return r\n"
+            "    return None\n"
+            "entry = find(win, lambda w: isinstance(w, tk.Text) and str(w.cget('state')) == 'normal')\n"
+            "entry.insert('1.0', '想学 CompletableFuture 的坑')\n"
+            "btn = find(win, lambda w: isinstance(w, tk.Label) and w.cget('text') == '保存')\n"
+            "btn.event_generate('<Button-1>'); root.update()\n"
+            "assert '想学 CompletableFuture 的坑' in notes.read()\n"
+            "root.destroy()\n"
+            "print('OK')\n"
+        )
+        r = subprocess.run([_sys.executable, "-c", script], capture_output=True,
+                           text=True, timeout=120)
+        self.assertIn("OK", r.stdout, r.stderr)
 
 
 if __name__ == "__main__":

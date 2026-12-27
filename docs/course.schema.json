@@ -272,6 +272,14 @@
           "exercise": {
             "type": "boolean",
             "description": "练习步：say 出题（目标 + 验收），check 写自检标准，detail 放参考答案；浮窗显示「✍️ 练习」和「看参考答案」按钮，答案默认收起。"
+          },
+          "bulk": {
+            "type": "boolean",
+            "description": "重复操作步：连续同类操作可一键跳过，快速进入下一步；练习步不能标"
+          },
+          "bulk_tip": {
+            "type": "string",
+            "description": "bulk 步的说明：一句话讲清这几步在做什么"
           }
         }
       }

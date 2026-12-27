@@ -338,6 +338,12 @@ def _check_step(raw: Any, where: str, report: Report, base_dir: Path | None = No
         if not texts.get("check"):
             report.warn(where, "练习步没有 check（验收标准）：用户不知道自己算不算做对")
 
+    if raw.get("bulk") is True:
+        if raw.get("exercise"):
+            report.warn(where, "练习步不能标 bulk：重复操作可以跳过，练习必须自己做")
+        if not str(raw.get("bulk_tip") or "").strip():
+            report.warn(where, "bulk 步建议写 bulk_tip：一句话说明这几步在做什么")
+
     if base_dir is not None and texts.get("scaffold"):
         target = (base_dir / texts["scaffold"]).resolve()
         if not target.exists():

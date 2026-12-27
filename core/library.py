@@ -68,6 +68,8 @@ class Step:
     stage: str = ""         # 进度感：第 2 幕 · 搭骨架
     detail: str = ""        # 长文详解，点「详解」弹窗看
     celebrate: str = ""     # 里程碑鼓励
+    bulk: bool = False      # 重复操作步：可一键跳过，快速进入下一步
+    bulk_tip: str = ""      # 说明这几步在做什么（跳过后用户心里有数）
 
 
 @dataclass
@@ -255,6 +257,8 @@ def parse_step(raw: dict, where: str) -> Step:
         code=_as_str(raw.get("code"), where, "code"),
         diff=_as_bool(raw.get("diff"), where, "diff"),
         exercise=_as_bool(raw.get("exercise"), where, "exercise"),
+        bulk=_as_bool(raw.get("bulk"), where, "bulk"),
+        bulk_tip=_as_str(raw.get("bulk_tip"), where, "bulk_tip"),
         output=_as_str(raw.get("output"), where, "output"),
         point=point,
         media=media,

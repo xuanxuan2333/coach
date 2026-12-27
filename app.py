@@ -31,7 +31,7 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 
-from core import ai, capture, hotkey, library, locator, notes, ocr, plan, progress  # noqa: E402
+from core import ai, capture, hotkey, library, locator, notes, ocr, plan, profile, progress  # noqa: E402
 from core.pet import Pet  # noqa: E402
 from core.pointer import Pointer  # noqa: E402
 
@@ -94,6 +94,7 @@ class CoachApp:
         self._ai_busy = False
         self._gen_busy = False
         self._patch_busy = False
+        self._teacher_busy = False
         self._ai_shot_var = tk.BooleanVar(value=True)
 
         self._hotkey_flag = False
@@ -436,6 +437,20 @@ class CoachApp:
 
     def _build_home(self) -> None:
         self.home = tk.Frame(self.body, bg=BG)
+        # 「对老师说」输入条：随便给我上课 / 我想学 XXX
+        ask = tk.Frame(self.home, bg=CARD)
+        ask.pack(fill="x", padx=10, pady=(8, 0))
+        self._ask_input = tk.Text(ask, bg=CARD, fg=TEXT, bd=0, highlightthickness=0,
+                                  wrap="char", padx=8, pady=6, font=self.f_small,
+                                  height=1, width=1)
+        self._ask_input.pack(side="left", fill="x", expand=True, padx=(6, 4))
+        self._ask_input.insert("1.0", "对老师说：随便给我上课，或者我想学…")
+        self._ask_input.bind("<FocusIn>", lambda _e: self._ask_clear_hint())
+        self._ask_input.bind("<Return>", self._teacher_send)
+        ask_btn = tk.Label(ask, text="说", bg=ACCENT, fg="#0B1020", font=self.f_tiny,
+                           padx=9, pady=6, cursor="pointinghand")
+        ask_btn.pack(side="right", padx=4, pady=4)
+        ask_btn.bind("<Button-1>", lambda _e: self._teacher_send())
         self.home_list = tk.Frame(self.home, bg=BG)
         self.home_list.pack(fill="both", expand=True, pady=(6, 0))
         self.home_status = tk.Label(self.home, text="", bg=BG, fg=MUTED, font=self.f_tiny,
@@ -670,6 +685,17 @@ class CoachApp:
                                   font=self.f_small, anchor="w", justify="left",
                                   wraplength=PANEL_W - 54)
         self.pitch_lbl.pack(fill="x", padx=10, pady=(2, 10))
+
+        self.bulk_box = tk.Frame(self.card_inner, bg="#2A2F3E")
+        self.bulk_lbl = tk.Label(self.bulk_box, text="", bg="#2A2F3E", fg="#F2C14E",
+                                 font=self.f_tiny, anchor="w", justify="left",
+                                 wraplength=PANEL_W - 92)
+        self.bulk_lbl.pack(side="left", fill="x", expand=True, padx=10, pady=8)
+        self.bulk_skip = tk.Label(self.bulk_box, text="⏭️ 跳过", bg="#2A2F3E", fg="#F2C14E",
+                                  font=self.f_tiny, padx=8, pady=8, cursor="pointinghand")
+        self.bulk_skip.pack(side="right", padx=6, pady=4)
+        self.bulk_skip.bind("<Button-1>", lambda _e: self._skip_bulk())
+        self.bulk_box.pack_forget()
 
         self.card = tk.Frame(self.card_inner, bg=CARD)
         self.card.pack(fill="x")
@@ -987,8 +1013,11 @@ class CoachApp:
             text=f"{ws.name} · 第 {self.step_index + 1}/{course.count} 步 · {percent}%")
         stage = f" · {step.stage}" if step.stage else ""
         mark = " · ✍️ 练习" if step.exercise else ""
+        if step.bulk:
+            mark += " · 🔁 重复"
         self.step_no.configure(
             text=f"第 {self.step_index + 1} 步 / 共 {course.count} 步{stage}{mark}")
+        self._render_bulk()
 
         if self.step_index == 0 and course.pitch:
             self.pitch_lbl.configure(text=course.pitch)
@@ -1476,7 +1505,8 @@ class CoachApp:
                     emoji: str, category: str, desc: str) -> None:
         cmd = [sys.executable, str(BASE / "tools" / "gen_section.py"),
                "--todo", todo, "--into", into, "--course", course_id,
-               "--emoji", emoji, "--category", category, "--desc", desc]
+               "--emoji", emoji, "--category", category, "--desc", desc,
+               "--max-tokens", "8000"]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
             out = (r.stdout or "").strip()
@@ -1500,6 +1530,250 @@ class CoachApp:
         else:
             self._fill_home()
             self.home_status.configure(text=f"生成失败：{payload.get('error', '')}", fg=WARN)
+
+    def _teacher_context(self) -> str:
+        goal = plan.goal()
+        kind, stage, item, ws, course = self._plan_next()
+        if kind == "course":
+            next_line = f"下一步：继续《{course.title}》（{ws.name}）"
+        elif kind == "todo":
+            next_line = f"课程表里下一步是待生成主题：「{item.get('todo', '')}」"
+        else:
+            next_line = "课程表已全部完成"
+        by_name = {w.name: w for w in self.workspaces}
+        stage_lines = []
+        for st in plan.stages():
+            done = total = 0
+            for it in (st.get("items") or []):
+                if not isinstance(it, dict):
+                    continue
+                total += 1
+                ws2 = by_name.get(it.get("ws") or it.get("into") or "")
+                if ws2 and it.get("course"):
+                    c = next((c for c in ws2.courses if c.id == it.get("course")), None)
+                    if c and self.learning.get(ws2.id, c.id).get("done"):
+                        done += 1
+            stage_lines.append(f"{st.get('emoji', '')} {st.get('title', '')}：{done}/{total} 完成")
+        body = [goal, next_line, "", "课程表进度："] + stage_lines
+        n = notes.read(600)
+        p = profile.text(400)
+        if n:
+            body += ["", "学员最近的笔记：", n]
+        if p:
+            body += ["", "学员画像：", p]
+        body.append(f"今天已学 {self._plan_today_steps()} 步")
+        return "\n".join(body)
+
+    def _ask_teacher(self) -> None:
+        if self._teacher_busy:
+            return
+        try:
+            ai.api_key()
+        except ai.AIError as exc:
+            self.home_status.configure(text=str(exc), fg=WARN)
+            return
+        self._teacher_busy = True
+        self.home_status.configure(text="老师在想…（几秒钟）", fg=MUTED)
+        threading.Thread(target=self._teacher_worker, daemon=True).start()
+
+    def _teacher_worker(self) -> None:
+        sys_prompt = (
+            "你是陪练学员的一对一老师。学员不知道今天该学什么，基于给定情况给一个明确建议：\n"
+            "1. 第一句直接说「今天就学《X》」（优先从课程表里挑，可以是待生成主题）；\n"
+            "2. 一句理由（结合他的画像、笔记、面试倒计时）；\n"
+            "3. 最后一句给个可选项（如果他对别的突然感兴趣）。\n"
+            "共 3~4 句、80 字内，语气鼓励、带点幽默，不要客套。")
+        try:
+            answer = ai.ask([{"role": "system", "content": sys_prompt},
+                             {"role": "user", "content": self._teacher_context()}],
+                            timeout=60, max_tokens=400)
+            payload = {"ok": True, "answer": answer}
+        except ai.AIError as exc:
+            payload = {"ok": False, "error": str(exc)}
+        self.q.put(("teacher", 0, payload))
+
+    def _teacher_finish(self, payload: dict) -> None:
+        self._teacher_busy = False
+        if payload.get("ok"):
+            self._teacher_dialog(str(payload["answer"]))
+        else:
+            self.home_status.configure(text=f"老师暂时不在：{payload.get('error', '')}", fg=WARN)
+
+    def _teacher_dialog(self, answer: str) -> None:
+        win = getattr(self, "_teacher_win", None)
+        if win is not None and win.winfo_exists():
+            win.destroy()
+        win = tk.Toplevel(self.root)
+        self._teacher_win = win
+        win.title("🧑‍🏫 老师的建议")
+        win.configure(bg=BG)
+        win.attributes("-topmost", True)
+        win.geometry(f"400x300+{max(20, self.root.winfo_x() + PANEL_W + 16)}+{max(30, self.root.winfo_y())}")
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+        body = tk.Text(win, bg=CARD, fg="#E6E9EF", bd=0, highlightthickness=0,
+                       wrap="char", padx=14, pady=12, font=self.f_small, height=6, width=1)
+        body.pack(fill="both", expand=True, padx=16, pady=(14, 4))
+        body.insert("1.0", answer)
+        body.configure(state="disabled")
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(fill="x", padx=16, pady=(0, 12))
+        self._btn(bar, "再问一次", self._ask_teacher, "ghost").pack(side="left")
+        self._btn(bar, "打开课程表", self.show_plan, "ghost").pack(side="right", padx=(8, 0))
+        self._btn(bar, "就学这个", self._plan_go, "primary").pack(side="right")
+        win.bind("<Escape>", lambda _e: win.destroy())
+
+    def _ask_clear_hint(self) -> None:
+        try:
+            if self._ask_input.get("1.0", "end-1c").strip() == "对老师说：随便给我上课，或者我想学…":
+                self._ask_input.delete("1.0", "end")
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _classify_teacher_input(self, text: str) -> dict:
+        """把自然语言要求分成：teacher（随便学）/ todo（生成课程表主题）/
+        course（已有课）/ generate（心血来潮生成）。纯函数，方便单测。"""
+        t = text.strip()
+        if not t:
+            return {"kind": "empty"}
+        if any(k in t for k in ("随便", "不知道学什么", "推荐", "学什么好", "没方向")):
+            return {"kind": "teacher"}
+        q_raw = t
+        for pfx in ("我想学习", "我想学", "想学", "我要学", "教我", "给我讲", "帮我学",
+                    "我想了解", "想了解", "学一下"):
+            if q_raw.startswith(pfx):
+                q_raw = q_raw[len(pfx):].lstrip("：: ").strip()
+                break
+        q = locator.norm(q_raw)
+        # 1) 课程表里还没写的主题
+        best_todo, best_ts, best_stage = None, 0.0, None
+        for stage, item, _ws, course in self._plan_iter():
+            if course is None and item.get("todo"):
+                s = locator.score(q, locator.norm(str(item["todo"])))
+                if s > best_ts:
+                    best_ts, best_todo, best_stage = s, item, stage
+        if best_todo is not None and best_ts >= 0.45:
+            return {"kind": "todo", "stage": best_stage, "item": best_todo}
+        # 2) 已有的课（标题匹配优先；模块名匹配时挑该模块第一门没学完的）
+        best_c, best_cs, best_ws = None, 0.0, None
+        for ws in self.workspaces:
+            ws_score = locator.score(q, locator.norm(ws.name))
+            for c in ws.courses:
+                s = max(locator.score(q, locator.norm(c.title)), ws_score * 0.95)
+                if s > best_cs:
+                    best_cs, best_c, best_ws = s, c, ws
+        if best_c is not None and best_cs >= 0.45:
+            if locator.score(q, locator.norm(best_ws.name)) >= locator.score(
+                    q, locator.norm(best_c.title)):
+                # 靠模块名命中：挑这门没学完的课
+                for c in best_ws.courses:
+                    if not self.learning.get(best_ws.id, c.id).get("done"):
+                        best_c = c
+                        break
+            return {"kind": "course", "ws": best_ws, "course": best_c}
+        return {"kind": "generate", "topic": t}
+
+    def _teacher_send(self, _event=None) -> None:
+        text = self._ask_input.get("1.0", "end-1c").strip()
+        if not text or text.startswith("对老师说"):
+            return
+        self._ask_input.delete("1.0", "end")
+        res = self._classify_teacher_input(text)
+        if res["kind"] == "empty":
+            return
+        if res["kind"] == "teacher":
+            self._ask_teacher()
+        elif res["kind"] == "todo":
+            self._gen_todo_item(res["stage"], res["item"])
+        elif res["kind"] == "course":
+            self._offer_course(res["ws"], res["course"])
+        else:
+            self._offer_generate(res["topic"])
+
+    def _gen_todo_item(self, stage: dict, item: dict) -> None:
+        """生成课程表里指定的待写主题（和「生成今天这节」同一套流程）。"""
+        todo = str(item.get("todo") or "").strip()
+        into = str(item.get("into") or "").strip()
+        course_id = str(item.get("course") or "").strip()
+        if not todo or not into or not course_id or self._gen_busy:
+            self.home_status.configure(text="这条课程表缺 into/course 信息，先改 plan.json", fg=WARN)
+            return
+        try:
+            ai.api_key()
+        except ai.AIError as exc:
+            self.home_status.configure(text=str(exc), fg=WARN)
+            return
+        self._gen_busy = True
+        self.home_status.configure(text=f"老师正在写《{todo}》…（约 1~3 分钟，窗口还能用）", fg=MUTED)
+        threading.Thread(target=self._gen_worker,
+                         args=(todo, into, course_id, stage.get("emoji") or "📚",
+                               item.get("category") or "编程基础", item.get("desc") or ""),
+                         daemon=True).start()
+
+    def _offer_course(self, ws, course) -> None:
+        win = tk.Toplevel(self.root)
+        win.title("找到了这门课")
+        win.configure(bg=BG)
+        win.attributes("-topmost", True)
+        win.geometry(f"380x220+{max(20, self.root.winfo_x() + PANEL_W + 16)}+{max(30, self.root.winfo_y())}")
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+        percent = self._course_percent(ws, course)
+        tk.Label(win, text=f"《{course.title}》", bg=BG, fg=TEXT, font=self.f_title,
+                 anchor="w", justify="left", wraplength=330).pack(fill="x", padx=16, pady=(14, 2))
+        tk.Label(win, text=f"{ws.name} · 共 {course.count} 步 · 已学 {percent}%",
+                 bg=BG, fg=MUTED, font=self.f_tiny, anchor="w").pack(fill="x", padx=16)
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(fill="x", padx=16, pady=(14, 0))
+
+        def start() -> None:
+            win.destroy()
+            self.ws_index = self.workspaces.index(ws)
+            self.show_player(ws.courses.index(course))
+
+        self._btn(bar, "换一门", self._ask_teacher, "ghost").pack(side="left")
+        self._btn(bar, "开始学习", start, "primary").pack(side="right")
+        win.bind("<Escape>", lambda _e: win.destroy())
+
+    def _offer_generate(self, topic: str) -> None:
+        win = tk.Toplevel(self.root)
+        win.title("老师现场写课")
+        win.configure(bg=BG)
+        win.attributes("-topmost", True)
+        win.geometry(f"400x240+{max(20, self.root.winfo_x() + PANEL_W + 16)}+{max(30, self.root.winfo_y())}")
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+        tk.Label(win, text=f"没找到现成的《{topic}》。", bg=BG, fg=TEXT, font=self.f_title,
+                 anchor="w", justify="left", wraplength=350).pack(fill="x", padx=16, pady=(14, 2))
+        tk.Label(win, text="老师可以当场写一门实操小课放进「随心学」（约 1~3 分钟），"
+                           "不打断主线课程表。", bg=BG, fg=MUTED, font=self.f_tiny,
+                 anchor="w", justify="left", wraplength=350).pack(fill="x", padx=16)
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(fill="x", padx=16, pady=(14, 0))
+
+        def generate() -> None:
+            win.destroy()
+            self._generate_topic(topic)
+
+        self._btn(bar, "问老师推荐", self._ask_teacher, "ghost").pack(side="left")
+        self._btn(bar, "生成这门课", generate, "primary").pack(side="right")
+        win.bind("<Escape>", lambda _e: win.destroy())
+
+    def _generate_topic(self, topic: str) -> None:
+        """心血来潮：当场生成一门课，放进「学习随想」，不打断主线。"""
+        if self._gen_busy:
+            return
+        try:
+            ai.api_key()
+        except ai.AIError as exc:
+            self.home_status.configure(text=str(exc), fg=WARN)
+            return
+        profile.record("interests", topic)
+        notes.append(topic, "心血来潮")
+        self._gen_busy = True
+        course_id = "whim-" + time.strftime("%m%d%H%M")
+        self.home_status.configure(text=f"老师正在为你写《{topic}》…（约 1~3 分钟，窗口还能用）",
+                                   fg=MUTED)
+        threading.Thread(target=self._gen_worker,
+                         args=(topic, "学习随想", course_id, "💡", "随心学", f"心血来潮：{topic}"),
+                         daemon=True).start()
 
     def _start_patch(self, cur, note_text: str) -> None:
         """学员在课程里记了一笔：让 AI 当场补课，插到当前步后面。"""
@@ -1715,10 +1989,15 @@ class CoachApp:
             self._btn(row, "开始学习" if kind == "course" else "打开课程表", self._plan_go,
                       "primary").pack(side="left")
             self._btn(row, "课程表 →", self.show_plan, "ghost").pack(side="left", padx=(8, 0))
-        tk.Label(card, text=f"待生成 {self._plan_todo_count()} 门 · 今天已学 {self._plan_today_steps()} 步 · "
-                            "不知道学什么？就点上面那个按钮，先动 5 分钟。",
-                 bg=CARD, fg="#5F6775", font=self.f_tiny, anchor="w", justify="left",
-                 wraplength=PANEL_W - 64).pack(fill="x", padx=12, pady=(0, 10))
+        foot = tk.Frame(card, bg=CARD)
+        foot.pack(fill="x", padx=12, pady=(0, 10))
+        tk.Label(foot, text=f"待生成 {self._plan_todo_count()} 门 · 今天已学 {self._plan_today_steps()} 步",
+                 bg=CARD, fg="#5F6775", font=self.f_tiny, anchor="w",
+                 wraplength=PANEL_W - 120).pack(side="left")
+        teach = tk.Label(foot, text="问老师 ▸" if not self._teacher_busy else "老师在想…",
+                         bg=CARD, fg=ACCENT, font=self.f_tiny, cursor="pointinghand")
+        teach.pack(side="right")
+        teach.bind("<Button-1>", lambda _e: self._ask_teacher())
 
     def _build_plan(self) -> None:
         self.plan = tk.Frame(self.body, bg=BG)
@@ -1812,29 +2091,42 @@ class CoachApp:
             return
         win = tk.Toplevel(self.root)
         self._whim_win = win
-        win.title("心血来潮 · 临时开课")
+        win.title("心血来潮 · 想学就学")
         win.configure(bg=BG)
         win.attributes("-topmost", True)
-        win.geometry(f"430x330+{max(20, self.root.winfo_x() - 450)}+{max(30, self.root.winfo_y())}")
+        win.geometry(f"430x300+{max(20, self.root.winfo_x() - 450)}+{max(30, self.root.winfo_y())}")
         win.protocol("WM_DELETE_WINDOW", win.destroy)
-        tk.Label(win, text="突然想学点什么？", bg=BG, fg=TEXT, font=self.f_title,
+        tk.Label(win, text="突然对什么感兴趣？", bg=BG, fg=TEXT, font=self.f_title,
                  anchor="w").pack(fill="x", padx=18, pady=(14, 2))
-        text = ("把下面这句话粘给 DSH，把「X」换成你现在想学的：\n\n"
-                "加载 skill `coach-course-author`。\n"
-                "我现在心血来潮想学 X。先立项问清楚，再出单课大纲给我确认，"
-                "然后生成课程放进 workspaces/。")
-        body = tk.Text(win, bg=CODE_BG, fg="#D5D9E2", bd=0, highlightthickness=0, wrap="char",
-                       padx=14, pady=12, font=self.f_small, height=8)
-        body.pack(fill="both", expand=True, padx=18, pady=(10, 8))
-        body.insert("1.0", text)
-        body.configure(state="disabled")
+        tk.Label(win, text="写下来，老师当场给你写一门小课，放进「随心学」模块。\n"
+                           "主线课程表不受影响，随时回来接着学。约 1~3 分钟。",
+                 bg=BG, fg=MUTED, font=self.f_tiny, anchor="w", justify="left",
+                 wraplength=390).pack(fill="x", padx=18, pady=(0, 6))
+        entry = tk.Text(win, bg=CODE_BG, fg="#D5D9E2", bd=0, highlightthickness=0, wrap="char",
+                        padx=12, pady=10, font=self.f_small, height=4, width=1)
+        entry.pack(fill="x", padx=18, pady=(4, 8))
+        entry.focus_set()
         bar = tk.Frame(win, bg=BG)
         bar.pack(fill="x", padx=18, pady=(0, 14))
-        hint = tk.Label(bar, text="已复制到剪贴板", bg=BG, fg=GREEN, font=self.f_tiny)
+        hint = tk.Label(bar, text="", bg=BG, fg=WARN, font=self.f_tiny)
         hint.pack(side="left")
-        self._btn(bar, "复制", lambda: self._copy_to_clip(text, hint), "primary").pack(side="right")
+
+        def generate() -> None:
+            topic = entry.get("1.0", "end-1c").strip()
+            if not topic:
+                hint.configure(text="先写一句想学什么")
+                return
+            if self._gen_busy:
+                hint.configure(text="上一门还在生成，稍等")
+                return
+            win.destroy()
+            self._whim_win = None
+            self._generate_topic(topic)
+
+        self._btn(bar, "取消", win.destroy, "quiet").pack(side="right", padx=(8, 0))
+        self._btn(bar, "生成这门课", generate, "primary").pack(side="right")
         win.bind("<Escape>", lambda _e: win.destroy())
-        self._copy_to_clip(text, hint)
+        win.bind("<Command-Return>", lambda _e: generate())
 
     def open_notes(self) -> None:
         """随手记：想学什么 / 卡在哪，写下来，生成下一节时参考。"""
@@ -1899,6 +2191,7 @@ class CoachApp:
                 context = f"《{course.title}》第 {self.step_index + 1} 步"
             try:
                 notes.append(text, context)
+                self._note_preference(text)
                 if cur is not None:
                     self._note_feedback(text, "笔记")
                 win.destroy()
@@ -1921,6 +2214,20 @@ class CoachApp:
         if hint is not None:
             hint.configure(text="已复制 ✓")
 
+    def _note_preference(self, text: str) -> None:
+        """从笔记里识别喜好，记进学员画像（以后所有生成都参考）。"""
+        t = " ".join(text.strip().split())
+        if t.startswith("不喜欢"):
+            profile.record("dislikes", t[3:].lstrip("：:").strip())
+        elif t.startswith("喜欢"):
+            profile.record("likes", t[2:].lstrip("：:").strip())
+        elif t.startswith("感兴趣"):
+            profile.record("interests", t[3:].lstrip("：:").strip())
+        elif t.startswith(("想学", "想了解")):
+            profile.record("interests", t[2:].lstrip("：:").strip())
+        elif t.startswith(("薄弱", "不熟", "不会")):
+            profile.record("weak", t[2:].lstrip("：:").strip())
+
     def _note_feedback(self, text: str, kind: str = "提问") -> None:
         """把学员的提问/笔记记进 feedback 文件，下次「生成下一节」时带着走。"""
         cur = self._current()
@@ -1935,6 +2242,54 @@ class CoachApp:
                 fh.write(f"\n## {stamp} · 第 {self.step_index + 1} 步 · {kind}\n{text}\n")
         except OSError:
             pass
+
+    def _bulk_run(self) -> int:
+        """从当前步起连续有多少步重复操作（练习步不算）。"""
+        cur = self._current()
+        if not cur:
+            return 0
+        _, course, step = cur
+        if not step.bulk:
+            return 0
+        run = 0
+        for s in course.steps[self.step_index:]:
+            if s.bulk and not s.exercise:
+                run += 1
+            else:
+                break
+        return run
+
+    def _render_bulk(self) -> None:
+        run = self._bulk_run()
+        if run <= 0:
+            self.bulk_box.pack_forget()
+            return
+        cur = self._current()
+        tip = cur[2].bulk_tip or "操作和上面一样"
+        self.bulk_lbl.configure(text=f"接下来 {run} 步比较重复（{tip}）。要老师帮你跳过，"
+                                      "快速进入下一步吗？")
+        self.bulk_skip.configure(text=f"⏭️ 跳过这 {run} 步")
+        if not self.bulk_box.winfo_ismapped():
+            self.bulk_box.pack(fill="x", padx=0, pady=(6, 0), before=self.card)
+
+    def _skip_bulk(self) -> None:
+        cur = self._current()
+        if not cur:
+            return
+        ws, course, _ = cur
+        run = self._bulk_run()
+        if run <= 0:
+            return
+        self.step_index += run
+        self._remember()
+        if self.step_index >= course.count:
+            self.learning.mark_done(ws.id, course.id, course.count, course.count)
+            self.status_lbl.configure(text="重复部分已跳过，这一课走完了 🎉", fg=GREEN)
+            self.show_finished()
+            return
+        self.status_lbl.configure(
+            text=f"⏭️ 已帮你跳过 {run} 步重复操作，直接到第 {self.step_index + 1} 步", fg=MUTED)
+        self.render_step()
 
     def _detail_is_open(self) -> bool:
         win = getattr(self, "_detail_win", None)
@@ -2903,6 +3258,27 @@ class CoachApp:
             lines.append("命令：\n" + (step.code or step.copy))
         if step.output:
             lines.append("执行后应该看到：\n" + step.output)
+        # 学员之前做过什么：课程地图 + 最近几步的命令/代码（限量，省 token）
+        lines.append("课程路线（✓=已做过）：")
+        for i, s in enumerate(course.steps):
+            mark = "✓" if i < self.step_index else ("·" if i == self.step_index else " ")
+            lines.append(f"  {mark} {i + 1}. {s.title}")
+        done_code = []
+        for s in course.steps[max(0, self.step_index - 4):self.step_index]:
+            blob = s.code or s.copy or ""
+            if blob.strip():
+                done_code.append(f"- 第 {course.steps.index(s) + 1} 步《{s.title}》：\n{blob[:300]}")
+        if done_code:
+            lines.append("之前做过的步骤（代码/命令，最多 4 步）：")
+            lines.extend(done_code)
+        try:
+            fb = (course.path.parent / "feedback" / f"{course.id}.md").read_text(encoding="utf-8")
+            lines.append("学员在这门课上提过的问题/笔记：\n" + fb[-800:])
+        except OSError:
+            pass
+        pf = profile.text(400)
+        if pf:
+            lines.append("学员画像：" + pf)
         return "\n".join(lines)
 
     def open_ai(self) -> None:
@@ -3132,6 +3508,9 @@ class CoachApp:
                     continue
                 if kind == "apply":
                     self._apply_finish(payload)
+                    continue
+                if kind == "teacher":
+                    self._teacher_finish(payload)
                     continue
                 if kind == "tools":
                     if payload:

@@ -83,10 +83,12 @@ class GenSectionTest(unittest.TestCase):
     def test_user_prompt_includes_notes(self) -> None:
         from tools import gen_section
         prompt = gen_section.build_user_prompt(
-            "Redis 缓存", ["第 1 节"], "", "看不懂 hash", "想学持久化 RDB/AOF", 2)
+            "Redis 缓存", ["第 1 节"], "", "看不懂 hash", "想学持久化 RDB/AOF", 2,
+            "喜欢：案例驱动")
         self.assertIn("第 2 节", prompt)
         self.assertIn("想学持久化 RDB/AOF", prompt)
         self.assertIn("看不懂 hash", prompt)
+        self.assertIn("喜欢：案例驱动", prompt)
 
     def test_global_notes_are_read_during_generation(self) -> None:
         import argparse

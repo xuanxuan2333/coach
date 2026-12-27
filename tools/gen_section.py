@@ -33,7 +33,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
-from core import ai, library, notes  # noqa: E402
+from core import ai, library, notes, profile  # noqa: E402
 
 STEP_KEYS = ("title", "say", "tip", "warn", "check", "find", "point",
              "code", "output", "detail", "celebrate", "exercise", "diff",
@@ -47,7 +47,9 @@ SYSTEM_PROMPT = (
     "但仍要自包含、能独立编译运行。\n"
     "1. 案例驱动：每节围绕一个具体小目标（一个小功能/一个小作品），不念菜单；"
     "第 1 步先做出来，后面逐步改进。\n"
-    "2. 一步只做一件事；编程课每加一个功能就运行一次、看一眼效果，不攒到最后。\n"
+    "2. 设计精妙、不啰嗦不重复：一步只做一件事，每步至少引入一个新知识点/新操作，"
+    "不与前面步骤重复；解释精炼，细节放 detail 供展开；编程课每加一个功能就运行一次、"
+    "看一眼效果，不攒到最后。\n"
     "3. code 必须是**完整、自包含、能独立编译运行**的片段（含入口），只用标准库，"
     "不依赖 Maven/Spring/npm install；Java 用 javac 手动编译的写法。"
     "我会在沙盒里真实编译运行你的 code，把真实输出写进 output——所以你不要编 output。\n"
@@ -61,7 +63,10 @@ SYSTEM_PROMPT = (
     "stage/check。title、say 必填；say 是给学员看的动作指令，说清楚「做什么、"
     "做完应该看到什么」。\n"
     "8. 中文文案，语气鼓励、带点幽默；本节结束给一次 celebrate。\n"
-    "9. 不引入超出本节目标的新知识。\n\n"
+    "9. 不引入超出本节目标的新知识。\n"
+    "10. 重复性操作：连续 ≥3 步同类操作时，这几步标 bulk:true，并在第一步写 bulk_tip"
+    "（一句话说明这几步在做什么，学员可一键跳过快速进入下一步）。"
+    "练习步和读代码步不能标 bulk。\n\n"
     "10. 学员的随手笔记/反馈要优先参考：与本主题相关的点，调整本节重心、"
     "把它做成案例或练习；相关但超纲的排进 rest_map；无关的忽略。\n\n"
     "输出：**只输出 JSON**，不要 markdown 代码块、不要任何解释文字，结构：\n"
@@ -83,7 +88,7 @@ PATCH_SYSTEM_PROMPT = (
     "reason 简短说明依据。如果不需要大改，proposal 为 null。\n"
     "其他规则：代码自包含、能独立编译运行（我会沙盒实测，所以不要编 output）；"
     "学员是 10 年经验的 Java 后端，跳过基础语法直接讲原理和坑；中文文案，"
-    "语气像真人老师。\n\n"
+    "语气像真人老师；不啰嗦不重复，重复操作标 bulk:true 并写 bulk_tip。\n\n"
     "只输出 JSON，不要 markdown 代码块：\n"
     '{"patch": [...], "proposal": {"summary": "...", "reason": "...", '
     '"new_tail": [...], "rest_map": [...]} 或 null}'
@@ -184,9 +189,10 @@ def verify_code(code: str, workdir: Path) -> tuple[str, str]:
 def read_feedback(module_dir: Path, course_id: str) -> str:
     p = module_dir / "feedback" / f"{course_id}.md"
     try:
-        return p.read_text(encoding="utf-8").strip()
+        text = p.read_text(encoding="utf-8").strip()
     except OSError:
         return ""
+    return text[-3000:] if len(text) > 3000 else text
 
 
 def read_map(module_dir: Path, course_id: str) -> str:
@@ -214,7 +220,8 @@ def load_existing(module_dir: Path, course_id: str) -> tuple[Path | None, dict |
 
 
 def build_user_prompt(topic: str, existing: list[str], map_text: str,
-                      feedback: str, notes_text: str, section_no: int) -> str:
+                      feedback: str, notes_text: str, section_no: int,
+                      profile_text: str = "") -> str:
     """拼给模型的用户消息（纯函数，方便单测）。"""
     user = (
         f"主题：{topic}\n"
@@ -224,14 +231,17 @@ def build_user_prompt(topic: str, existing: list[str], map_text: str,
         f"课程地图（后续计划）：\n{map_text or '（还没有）'}\n"
         f"学员反馈（生成时必须参考）：\n{feedback or '（还没有反馈）'}\n"
         f"学员的随手笔记（想学的东西/想法，优先参考）：\n{notes_text or '（还没有笔记）'}\n"
+        f"学员画像（喜好/兴趣/短板，按它调整讲法和例子）：\n{profile_text or '（还没有画像）'}\n"
         f"本次生成：第 {section_no} 节，3~5 步。只输出 JSON。"
     )
     return user
 
 
 def ask_model(topic: str, existing: list[str], map_text: str, feedback: str,
-              notes_text: str, section_no: int, max_tokens: int) -> dict:
-    user = build_user_prompt(topic, existing, map_text, feedback, notes_text, section_no)
+              notes_text: str, section_no: int, max_tokens: int,
+              profile_text: str = "") -> dict:
+    user = build_user_prompt(topic, existing, map_text, feedback, notes_text,
+                             section_no, profile_text)
     reply = ai.ask([{"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user}],
                    timeout=300, max_tokens=max_tokens)
@@ -315,7 +325,7 @@ def generate(args) -> dict:
         }
     else:
         section = ask_model(topic, existing_titles, map_text, feedback, notes_text,
-                            section_no, args.max_tokens)
+                            section_no, args.max_tokens, profile.text())
 
     steps = clean_steps(section.get("steps") or [])
     if not steps:
@@ -412,13 +422,14 @@ def _ensure_workspace_meta(module_dir: Path, args) -> None:
 
 
 def build_patch_prompt(course_title: str, cur_title: str, cur_say: str,
-                       note_text: str) -> str:
+                       note_text: str, profile_text: str = "") -> str:
     """拼「现场补课」的用户消息（纯函数，方便单测）。"""
     return (
         f"课程：《{course_title}》\n"
         f"学员当前这一步：《{cur_title}》\n"
         f"这一步的内容：{cur_say[:400]}\n\n"
         f"学员当场提出的问题/想法：\n{note_text}\n\n"
+        f"学员画像（按它调整讲法和例子）：{profile_text or '（还没有画像）'}\n\n"
         f"请在他当前这一步**后面**补 2~4 步小灶。只输出 JSON。"
     )
 
@@ -511,7 +522,7 @@ def propose(args) -> dict:
             [{"role": "system", "content": PATCH_SYSTEM_PROMPT},
              {"role": "user", "content": build_patch_prompt(
                  str(existing.get("title") or ""), str(cur.get("title") or ""),
-                 str(cur.get("say") or ""), note_text)}],
+                 str(cur.get("say") or ""), note_text, profile.text())}],
             timeout=300, max_tokens=args.max_tokens)))
         patch_steps = clean_steps(data.get("patch") or [])
         proposal = data.get("proposal")
@@ -640,7 +651,7 @@ def main() -> int:
     ap.add_argument("--emoji", default="", help="新模块的图标")
     ap.add_argument("--desc", default="", help="新模块的简介")
     ap.add_argument("--category", default="", help="新模块的大类")
-    ap.add_argument("--max-tokens", type=int, default=8000, help="模型输出上限")
+    ap.add_argument("--max-tokens", type=int, default=4000, help="模型输出上限")
     ap.add_argument("--mock", action="store_true", help="离线测试：不发网络")
     ap.add_argument("--propose", action="store_true", help="分析学员笔记：返回补课+重构提案（不落盘）")
     ap.add_argument("--apply", action="store_true", help="按学员批准的方案落盘")
