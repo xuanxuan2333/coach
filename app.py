@@ -742,19 +742,27 @@ class CoachApp:
                                       wraplength=PANEL_W - 58, padx=9, pady=7)
 
         self.extra = tk.Frame(self.card, bg=CODE_BG)
+        # 顶部工具条：左边标题，右边按钮；代码正文占满下面整行
+        self.extra_bar = tk.Frame(self.extra, bg=CODE_BG)
+        self.extra_bar.pack(fill="x", padx=6, pady=(6, 0))
+        self.extra_title = tk.Label(self.extra_bar, text="", bg=CODE_BG, fg=MUTED,
+                                    font=self.f_tiny, anchor="w", justify="left",
+                                    wraplength=PANEL_W - 215)
         self.extra_text = tk.Text(self.extra, bg=CODE_BG, fg="#D7E3FF", font=self.f_mono,
                                   bd=0, highlightthickness=0, wrap="char", width=1, height=1,
                                   padx=8, pady=6, cursor="arrow")
-        self.extra_text.pack(side="left", fill="both", expand=True)
-        self.copy_btn_lbl = tk.Label(self.extra, text="复制", bg="#2B3242", fg="#BFC8DA",
+        self.extra_text.pack(fill="both", expand=True)
+        self.copy_btn_lbl = tk.Label(self.extra_bar, text="复制", bg="#2B3242", fg="#BFC8DA",
                                      font=self.f_tiny, padx=8, pady=3, cursor="pointinghand")
         self.copy_btn_lbl.pack(side="right", padx=6, pady=6)
         self.copy_btn_lbl.bind("<Button-1>", lambda _e: self._copy())
-        self.check_btn_lbl = tk.Label(self.extra, text="🤖 检验我的修改", bg="#24304A",
+        self.check_btn_lbl = tk.Label(self.extra_bar, text="🤖 检验修改", bg="#24304A",
                                       fg="#9FC2FF", font=self.f_tiny, padx=8, pady=3,
                                       cursor="pointinghand")
         self.check_btn_lbl.bind("<Button-1>", lambda _e: self._check_edit())
         self.check_btn_lbl.pack_forget()
+        # 按钮先占位，标题拿剩下的宽度（否则标题会把按钮挤成省略号）
+        self.extra_title.pack(side="left", fill="x", expand=True)
         # diff 视图：新增行绿底、删除行红底
         self.extra_text.tag_configure("add", background="#1E3A2B", foreground="#A8E6B8")
         self.extra_text.tag_configure("del", background="#3A2020", foreground="#FFB3A7")
@@ -1082,11 +1090,10 @@ class CoachApp:
             self.extra_text.configure(state="normal")
             self.extra_text.delete("1.0", "end")
             if step.diff and step.code:
-                where = step.file or "（看上面的文件，按行号/上下文找位置）"
+                where = step.file or "（看上面的文件找位置）"
+                self.extra_title.configure(text=f"改文件 · {where}")
                 self.extra_text.insert(
-                    "end", f"目标文件：{where}\n"
-                           "＋ 新增（绿）  － 删除（红）  其余是上下文，照着加\n"
-                           "─" * 26 + "\n", "ctx")
+                    "end", "＋ 新增（绿）  － 删除（红）  空格开头是上下文，照着加\n", "ctx")
                 for line in step.code.splitlines():
                     if line.startswith("+"):
                         self.extra_text.insert("end", line + "\n", "add")
@@ -1097,11 +1104,22 @@ class CoachApp:
                     else:
                         self.extra_text.insert("end", line + "\n", "ctx")
                 self.copy_btn_lbl.configure(text="复制新增")
-                self.check_btn_lbl.pack(side="right", padx=6, pady=6)
+                # 重新按「按钮 → 标题」顺序 pack：先给按钮占位，标题拿剩下的宽度
+                self.copy_btn_lbl.pack_forget()
+                self.check_btn_lbl.pack_forget()
+                self.extra_title.pack_forget()
+                self.copy_btn_lbl.pack(side="right", padx=(6, 2), pady=4)
+                self.check_btn_lbl.pack(side="right", padx=(0, 2), pady=4)
+                self.extra_title.pack(side="left", fill="x", expand=True)
             else:
+                self.extra_title.configure(text="命令" if step.code else "文件")
                 self.extra_text.insert("1.0", step.code or step.copy)
                 self.copy_btn_lbl.configure(text="复制")
                 self.check_btn_lbl.pack_forget()
+                self.copy_btn_lbl.pack_forget()
+                self.extra_title.pack_forget()
+                self.copy_btn_lbl.pack(side="right", padx=6, pady=4)
+                self.extra_title.pack(side="left", fill="x", expand=True)
             self.extra_text.configure(state="disabled")
             self._fit_height(self.extra_text, 1, 240)
         else:

@@ -155,6 +155,14 @@ class DiffCheckTest(_TkTestCase):
         self.assertEqual(course.steps[1].file, str(self.file))
         self.assertTrue(course.steps[1].diff)
 
+    def test_diff_legend_appears_once(self) -> None:
+        self.app.show_player(0, step=1)
+        self.root.update()
+        content = self.app.extra_text.get("1.0", "end-1c")
+        self.assertEqual(content.count("＋ 新增"), 1)  # 图例只出现一次
+        self.assertIn('return "hi!"', content)
+        self.assertIn("改文件", self.app.extra_title.cget("text"))
+
     def test_check_edit_flow(self) -> None:
         from core import ai as aimod
         real_ask = aimod.ask
