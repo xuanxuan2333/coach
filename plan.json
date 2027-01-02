@@ -7,95 +7,358 @@
       "emoji": "🧭",
       "title": "第 0 阶段 · 热身与定方向",
       "items": [
-        { "ws": "学习 Claude", "course": "ai-prompting" }
+        {
+          "ws": "学习 Claude",
+          "course": "ai-prompting"
+        },
+        {
+          "ws": "学习命令行",
+          "course": "terminal-basics"
+        },
+        {
+          "ws": "学习 IDEA",
+          "course": "idea-first-java"
+        }
       ]
     },
     {
       "emoji": "☕",
       "title": "第 1 阶段 · Java 与 Spring 高阶（架构岗的根）",
       "items": [
-        { "todo": "JVM 内存模型与 GC 调优实战：从 OOM 排查到参数调优", "into": "学习Java核心", "course": "java-jvm", "category": "编程基础" },
-        { "todo": "Java 并发高阶：线程池调优 / CompletableFuture / 虚拟线程", "into": "学习Java核心", "course": "java-concurrency", "category": "编程基础" },
-        { "todo": "Spring Boot 高级：自动装配原理与自定义 starter", "into": "学习Java核心", "course": "springboot-advanced", "category": "编程基础" },
-        { "todo": "Netty 与 Reactor：从 NIO 到高性能网关", "into": "学习Java核心", "course": "java-netty", "category": "编程基础" }
+        {
+          "todo": "JVM 内存模型与 GC 调优实战：从 OOM 排查到参数调优",
+          "into": "学习Java核心",
+          "course": "java-jvm",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Java 并发高阶：线程池调优 / CompletableFuture / 虚拟线程",
+          "into": "学习Java核心",
+          "course": "java-concurrency",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Spring Boot 高级：自动装配原理与自定义 starter",
+          "into": "学习Java核心",
+          "course": "springboot-advanced",
+          "category": "编程基础"
+        },
+        {
+          "todo": "Netty 与 Reactor：从 NIO 到高性能网关",
+          "into": "学习Java核心",
+          "course": "java-netty",
+          "category": "编程基础"
+        }
       ]
     },
     {
       "emoji": "🤖",
       "title": "第 2 阶段 · AI Agent 主线（AI 岗的核心）",
       "items": [
-        { "ws": "学习 LangChain", "course": "lc-setup-first-call" },
-        { "ws": "学习 LangChain", "course": "lc-prompt-lcel" },
-        { "ws": "学习 LangChain", "course": "lc-structured-output" },
-        { "ws": "学习 LangChain", "course": "lc-tools-agent" },
-        { "ws": "学习 LangChain", "course": "lc-rag" },
-        { "ws": "学习 LangChain", "course": "lc-memory-stream" },
-        { "ws": "学习 LangChain", "course": "lc-langgraph-basics" },
-        { "ws": "学习 LangChain", "course": "lc-langgraph-agent" },
-        { "ws": "学习 LangChain", "course": "lc-workflows" },
-        { "ws": "学习 LangChain", "course": "lc-capstone" },
-        { "ws": "学习 Skills", "course": "skills-01-first-skill" },
-        { "ws": "学习 Skills", "course": "skills-02-documents" },
-        { "ws": "学习 Skills", "course": "skills-03-choose" },
-        { "ws": "学习 Skills", "course": "skills-04-build" },
-        { "ws": "学习 Skills", "course": "skills-05-content" },
-        { "ws": "学习 Skills", "course": "skills-06-plan" },
-        { "todo": "多 Agent 协作与评测：LangGraph 多智能体 + 评估体系", "into": "学习AI-Agent与RAG", "course": "agent-multi-eval", "category": "AI 与大模型" }
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-setup-first-call"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-prompt-lcel"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-structured-output"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-tools-agent"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-rag"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-memory-stream"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-langgraph-basics"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-langgraph-agent"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-workflows"
+        },
+        {
+          "ws": "学习 LangChain",
+          "course": "lc-capstone"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-01-first-skill"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-02-documents"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-03-choose"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-04-build"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-05-content"
+        },
+        {
+          "ws": "学习 Skills",
+          "course": "skills-06-plan"
+        },
+        {
+          "todo": "多 Agent 协作与评测：LangGraph 多智能体 + 评估体系",
+          "into": "学习AI-Agent与RAG",
+          "course": "agent-multi-eval",
+          "category": "AI 与大模型"
+        },
+        {
+          "ws": "学习AI-Agent与RAG",
+          "course": "rag-env-first-query"
+        },
+        {
+          "ws": "学习AI-Agent与RAG",
+          "course": "rag-demo-api"
+        },
+        {
+          "ws": "学习AI-Agent与RAG",
+          "course": "rag-eval-graph"
+        },
+        {
+          "ws": "学习AI-Agent与RAG",
+          "course": "rag-agentic-production"
+        },
+        {
+          "ws": "学习AI-Agent与RAG",
+          "course": "agent-multi-eval"
+        }
       ]
     },
     {
       "emoji": "🏗️",
       "title": "第 3 阶段 · 中间件架构（面试主战场）",
       "items": [
-        { "todo": "Redis 高级：缓存一致性 / 分布式锁 / 主从哨兵与集群", "into": "学习中间件", "course": "redis-advanced", "category": "架构与工程" },
-        { "todo": "Kafka 核心：分区 / 消费组 / 顺序性 / 重复消费与幂等", "into": "学习中间件", "course": "kafka-core", "category": "架构与工程" },
-        { "todo": "RabbitMQ 实战：可靠消息 / 死信 / 延迟队列", "into": "学习中间件", "course": "rabbitmq-practice", "category": "架构与工程" },
-        { "todo": "Elasticsearch 高级：倒排索引 / 聚合 / 深分页 / 集群运维", "into": "学习中间件", "course": "es-advanced", "category": "架构与工程" },
-        { "todo": "binlog 数据同步实战：Canal → MQ → ES/Redis", "into": "学习中间件", "course": "binlog-sync", "category": "架构与工程" }
+        {
+          "todo": "Redis 高级：缓存一致性 / 分布式锁 / 主从哨兵与集群",
+          "into": "学习中间件",
+          "course": "redis-advanced",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "Kafka 核心：分区 / 消费组 / 顺序性 / 重复消费与幂等",
+          "into": "学习中间件",
+          "course": "kafka-core",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "RabbitMQ 实战：可靠消息 / 死信 / 延迟队列",
+          "into": "学习中间件",
+          "course": "rabbitmq-practice",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "Elasticsearch 高级：倒排索引 / 聚合 / 深分页 / 集群运维",
+          "into": "学习中间件",
+          "course": "es-advanced",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "binlog 数据同步实战：Canal → MQ → ES/Redis",
+          "into": "学习中间件",
+          "course": "binlog-sync",
+          "category": "架构与工程"
+        }
       ]
     },
     {
       "emoji": "🐳",
       "title": "第 4 阶段 · 容器与大数据（补短板）",
       "items": [
-        { "todo": "Docker 到生产：Dockerfile / 多阶段构建 / compose / 网络与存储", "into": "学习Docker", "course": "docker-production", "category": "架构与工程" },
-        { "todo": "K8s 入门：Pod / Deployment / Service，部署 Spring Boot", "into": "学习Docker", "course": "k8s-first", "category": "架构与工程" },
-        { "todo": "Flink 实时计算：窗口 / 状态 / Checkpoint 实战", "into": "学习大数据", "course": "flink-streaming", "category": "架构与工程" },
-        { "todo": "Spark 批处理与 SQL：读 HDFS / Hive 跑数仓任务", "into": "学习大数据", "course": "spark-sql", "category": "架构与工程" }
+        {
+          "todo": "Docker 到生产：Dockerfile / 多阶段构建 / compose / 网络与存储",
+          "into": "学习Docker",
+          "course": "docker-production",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "K8s 入门：Pod / Deployment / Service，部署 Spring Boot",
+          "into": "学习Docker",
+          "course": "k8s-first",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "Flink 实时计算：窗口 / 状态 / Checkpoint 实战",
+          "into": "学习大数据",
+          "course": "flink-streaming",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "Spark 批处理与 SQL：读 HDFS / Hive 跑数仓任务",
+          "into": "学习大数据",
+          "course": "spark-sql",
+          "category": "架构与工程"
+        }
       ]
     },
     {
       "emoji": "☁️",
       "title": "第 5 阶段 · 微服务与云原生",
       "items": [
-        { "todo": "Spring Cloud 注册中心（Nacos）", "into": "学习SpringCloud", "course": "sc-nacos", "category": "架构与工程" },
-        { "todo": "Spring Cloud Gateway 网关与路由", "into": "学习SpringCloud", "course": "sc-gateway", "category": "架构与工程" },
-        { "todo": "Spring Cloud OpenFeign 服务调用与降级", "into": "学习SpringCloud", "course": "sc-openfeign", "category": "架构与工程" },
-        { "todo": "Spring Cloud 配置中心与消息队列集成", "into": "学习SpringCloud", "course": "sc-config-mq", "category": "架构与工程" }
+        {
+          "todo": "Spring Cloud 注册中心（Nacos）",
+          "into": "学习SpringCloud",
+          "course": "sc-nacos",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "Spring Cloud Gateway 网关与路由",
+          "into": "学习SpringCloud",
+          "course": "sc-gateway",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "Spring Cloud OpenFeign 服务调用与降级",
+          "into": "学习SpringCloud",
+          "course": "sc-openfeign",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "Spring Cloud 配置中心与消息队列集成",
+          "into": "学习SpringCloud",
+          "course": "sc-config-mq",
+          "category": "架构与工程"
+        }
       ]
     },
     {
       "emoji": "⚛️",
       "title": "第 6 阶段 · 前端速成（够用即可）",
       "items": [
-        { "todo": "React + TypeScript 速成：组件 / Hook / 对接后端 API", "into": "学习前端", "course": "react-ts-quick", "category": "编程基础" }
+        {
+          "ws": "学习前端",
+          "course": "react-ts-quick"
+        },
+        {
+          "ws": "学习前端",
+          "course": "react-api-app"
+        }
+      ]
+    },
+    {
+      "emoji": "🤖",
+      "title": "第 6.5 阶段 · 高阶 Vibe Coding（一人 AI 公司）",
+      "items": [
+        {
+          "todo": "多 Agent 编排：Orchestrator / 规划-执行-评审循环",
+          "into": "学习AI工作流",
+          "course": "vibe-multi-agent",
+          "category": "AI 与大模型"
+        },
+        {
+          "todo": "一人 AI 公司：AI 员工各管一摊，流水线自动运转",
+          "into": "学习AI工作流",
+          "course": "ai-company",
+          "category": "AI 与大模型"
+        }
+      ]
+    },
+    {
+      "emoji": "🎨",
+      "title": "第 6.8 阶段 · AI 创作体验营（拓眼界）",
+      "items": [
+        {
+          "todo": "AI 生图实战：从提示词到可商用海报（即梦/Midjourney 对照）",
+          "into": "学习AI创作",
+          "course": "ai-image",
+          "category": "AI 创作"
+        },
+        {
+          "todo": "AI 生视频：一条口播短视频从脚本到成片（即梦 Seedance/可灵）",
+          "into": "学习AI创作",
+          "course": "ai-video",
+          "category": "AI 创作"
+        },
+        {
+          "todo": "AI 剪视频：剪映 AI 全流程（智能剪口播/字幕/配乐）",
+          "into": "学习AI创作",
+          "course": "ai-edit",
+          "category": "AI 创作"
+        },
+        {
+          "todo": "AI 做游戏：一句话到能玩的网页小游戏（Claude/MiniMax Code 迭代）",
+          "into": "学习AI创作",
+          "course": "ai-game",
+          "category": "AI 创作"
+        },
+        {
+          "todo": "AI 3D 建模：图生 3D + Blender 修模（Tripo/Meshy）",
+          "into": "学习AI创作",
+          "course": "ai-3d",
+          "category": "AI 创作"
+        },
+        {
+          "todo": "AI 写歌：Suno 从歌词到成品并用于视频配乐",
+          "into": "学习AI创作",
+          "course": "ai-music",
+          "category": "AI 创作"
+        },
+        {
+          "todo": "AI 办公流：会议纪要/周报/PPT/表格的一天工作流再造",
+          "into": "学习AI创作",
+          "course": "ai-office",
+          "category": "AI 创作"
+        }
       ]
     },
     {
       "emoji": "🎮",
       "title": "第 7 阶段 · 工具箱（换脑用，可选）",
       "items": [
-        { "ws": "学习 Unity3D", "course": "unity-first-scene" },
-        { "ws": "学习 Blender", "course": "blender-first-cube" }
+        {
+          "ws": "学习 Unity3D",
+          "course": "unity-first-scene"
+        },
+        {
+          "ws": "学习 Blender",
+          "course": "blender-first-cube"
+        }
       ]
     },
     {
       "emoji": "🚀",
       "title": "第 8 阶段 · 项目冲刺与面试",
       "items": [
-        { "todo": "综合项目 1：Agent 小助手（LangGraph + RAG + React）", "into": "项目实战", "course": "project-agent-helper", "category": "AI 与大模型" },
-        { "todo": "综合项目 2：Java 微服务（Boot+Cloud+MySQL+Redis+ES+MQ，Docker 部署）", "into": "项目实战", "course": "project-java-microservice", "category": "架构与工程" },
-        { "todo": "简历项目包装 + 八股/算法刷题计划", "into": "项目实战", "course": "resume-interview", "category": "求职冲刺" }
+        {
+          "todo": "综合项目 1：Agent 小助手（LangGraph + RAG + React）",
+          "into": "项目实战",
+          "course": "project-agent-helper",
+          "category": "AI 与大模型"
+        },
+        {
+          "todo": "综合项目 2：Java 微服务（Boot+Cloud+MySQL+Redis+ES+MQ，Docker 部署）",
+          "into": "项目实战",
+          "course": "project-java-microservice",
+          "category": "架构与工程"
+        },
+        {
+          "todo": "简历项目包装 + 八股/算法刷题计划",
+          "into": "项目实战",
+          "course": "resume-interview",
+          "category": "求职冲刺"
+        }
       ]
     }
   ]

@@ -1,0 +1,7 @@
+{
+  "name": "学习SpringCloud",
+  "emoji": "☁️",
+  "desc": "微服务四件套：Nacos/Gateway/OpenFeign/配置+MQ",
+  "order": 11,
+  "category": "架构与工程"
+}

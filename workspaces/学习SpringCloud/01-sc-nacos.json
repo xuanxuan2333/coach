@@ -1,0 +1,328 @@
+{
+  "format_version": 2,
+  "id": "sc-nacos",
+  "title": "Spring Cloud 注册中心：Nacos 服务发现与健康检查",
+  "subtitle": "21 步 · 约 70 分钟 · 真机 Nacos + Python 模拟器 TDD 双验证",
+  "level": "进阶",
+  "minutes": 70,
+  "intro": "把订单中心的 order-service 和 inventory-service 注册进 Nacos，并用 TDD 亲手写一个注册表模拟器，看清心跳、健康检查、剔除、权重与命名空间的完整机制。",
+  "pitch": "订单中心现在还是写死 IP 互相调用。这节课先把需求拆成功能点，再把两个服务挂上 Nacos；然后走一遍 TDD：先写失败测试，再实现一个 100 行的注册表模拟器——你会亲眼看到 15 秒判不健康、30 秒剔除、权重 9:1 分流。做完你不光会配 Nacos，「注册中心选型」和「健康检查流程」这两道面试题也有了能讲到参数粒度的答案。",
+  "goals": [
+    "把 order-service / inventory-service 注册进 Nacos 并互相发现",
+    "讲清心跳、不健康判定、剔除的完整时间线（5s/15s/30s）",
+    "用 TDD 红绿循环实现注册表模拟器并跑绿 pytest",
+    "会用权重 + metadata 做灰度分流、用命名空间隔离环境"
+  ],
+  "prereq": [
+    "Docker（拉取 nacos/nacos-server:v2.3.2）",
+    "JDK 21 + Maven，订单中心项目 order-center（order-service/inventory-service 已建好）",
+    "python3 + pytest（pip3 install pytest）"
+  ],
+  "resources": [
+    {
+      "title": "Nacos 官方文档",
+      "url": "https://nacos.io/docs/latest/"
+    },
+    {
+      "title": "Spring Cloud Alibaba 版本说明",
+      "url": "https://github.com/alibaba/spring-cloud-alibaba/wiki/%E7%89%88%E6%9C%AC%E8%AF%B4%E6%98%8E"
+    }
+  ],
+  "tags": [
+    "Nacos",
+    "服务发现",
+    "注册中心",
+    "健康检查",
+    "TDD",
+    "微服务"
+  ],
+  "language": "zh",
+  "author": "ai-agent:springcloud",
+  "updated_at": "2026-12-31",
+  "app": {
+    "name": "终端 + IntelliJ IDEA",
+    "match": [
+      "terminal",
+      "intellij idea",
+      "终端"
+    ]
+  },
+  "steps": [
+    {
+      "title": "先拆解：功能点与最小切片",
+      "stage": "第 1 幕 · 拆解与注册",
+      "say": "先别写代码。把「注册中心」需求拆成功能点，再切出第一步要做的 MVP。",
+      "code": "需求：order / inventory 互相发现，不写死 IP，故障节点自动下线\n\n功能点清单：\n1. 服务注册（启动时把自己挂上去）\n2. 服务发现（按服务名拿到实例列表）\n3. 健康检查（心跳 + 不健康判定 + 剔除）\n4. 权重与灰度（weight / metadata 打标）\n5. 命名空间（环境隔离）\n\n最小可行切片（MVP）：\n第一步只做 1+2：order-service 注册进 Nacos、能查到。\n先跑通再谈治理——3/4/5 都依赖 1+2 成立。",
+      "check": "能把 5 个功能点说给别人听，并说出第一步为什么只做 1+2",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 拆解的方法\n\n一个需求先列「用户能感知的行为」清单，再挑**能最快看到结果**的最小切片。治理类功能（健康检查、灰度）都依赖注册先跑通，所以后置——这是真实项目里排期的依据，不是教学顺序。"
+    },
+    {
+      "title": "起一个 Nacos",
+      "stage": "第 1 幕 · 拆解与注册",
+      "say": "用 docker 把 Nacos 2.3 拉起来：单机模式，主端口 8848、gRPC 9848。启动要几十秒，先起后验。",
+      "copy": "docker run -d --name nacos-standalone -p 8848:8848 -p 9848:9848 -e MODE=standalone nacos/nacos-server:v2.3.2",
+      "output": "{\"status\":\"UP\"}",
+      "check": "curl http://127.0.0.1:8848/nacos/v1/console/health/readiness 返回 status 为 UP",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "tip": "8848 被占用就换 -p 18848:8848，后面命令的端口跟着改。",
+      "warn": "9848 别省：Nacos 2.x 客户端走 gRPC 长连接，只映射 8848 会注册不上。",
+      "detail": "## 两个端口为什么都要\n\n- 8848：HTTP 控制台 + OpenAPI（curl 走这里）；\n- 9848：gRPC 端口，客户端靠它维持长连接、收服务列表变更推送。\n\nNacos 2.x 把 1.x 的 UDP 轮询换成 gRPC 推送，端口从此分家。\n\n## 面试点：注册中心选型对比\n\n- **Eureka**：AP，客户端缓存 + 自我保护，适合「宁可用旧数据也不能停」；2.x 已停止维护；\n- **Zookeeper**：CP，临时节点靠会话心跳，网络抖动会误剔除，一般只当协调器；\n- **Consul**：CP + 健康检查丰富（TCP/HTTP/gRPC），多数据中心强；\n- **Nacos**：临时实例走 AP（自研 Distro 协议），持久实例走 CP（Raft）。\n\n答选型题补一句「Nacos 临时实例 AP、持久实例 CP 可切换」，区分度立刻出来。"
+    },
+    {
+      "title": "pom 加注册依赖",
+      "stage": "第 1 幕 · 拆解与注册",
+      "say": "给 `pom.xml` 加 nacos-discovery 依赖，版本交给 BOM 管，别手写版本号。",
+      "code": " <parent>\n     <groupId>org.springframework.boot</groupId>\n     <artifactId>spring-boot-starter-parent</artifactId>\n     <version>3.2.5</version>\n </parent>\n <dependencies>\n+    <dependency>\n+        <groupId>com.alibaba.cloud</groupId>\n+        <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>\n+    </dependency>\n </dependencies>\n+<dependencyManagement>\n+    <dependencies>\n+        <dependency>\n+            <groupId>org.springframework.cloud</groupId>\n+            <artifactId>spring-cloud-dependencies</artifactId>\n+            <version>2023.0.1</version>\n+            <type>pom</type>\n+            <scope>import</scope>\n+        </dependency>\n+        <dependency>\n+            <groupId>com.alibaba.cloud</groupId>\n+            <artifactId>spring-cloud-alibaba-dependencies</artifactId>\n+            <version>2023.0.1.0</version>\n+            <type>pom</type>\n+            <scope>import</scope>\n+        </dependency>\n+    </dependencies>\n+</dependencyManagement>",
+      "diff": true,
+      "file": "order-service/pom.xml",
+      "check": "Maven 刷新后依赖解析成功，没有红字",
+      "find": [
+        "pom.xml",
+        "IntelliJ IDEA"
+      ],
+      "detail": "## 为什么版本交给 BOM\n\nSpring Cloud 2023.0.1 ↔ Boot 3.2 ↔ Spring Cloud Alibaba 2023.0.1.0 是固定兼容矩阵，手写版本迟早踩到不配套。\n\n## 坑\n\nSCA 版本和 Cloud 版本错配，启动直接 `AbstractMethodError`，报错位置和原因离得很远——先查版本矩阵再查代码。"
+    },
+    {
+      "title": "写注册配置",
+      "stage": "第 1 幕 · 拆解与注册",
+      "say": "写 `application.yml`：服务名 order-service，注册中心地址指到本地 Nacos。",
+      "code": "server:\n  port: 8081\nspring:\n  application:\n    name: order-service            # 注册到 Nacos 的服务名，调用方按它找服务\n  cloud:\n    nacos:\n      discovery:\n        server-addr: 127.0.0.1:8848   # 注册中心地址，逗号分隔可配集群",
+      "file": "order-service/src/main/resources/application.yml",
+      "check": "保存无语法错误，服务名与启动类一致",
+      "find": [
+        "application.yml",
+        "IntelliJ IDEA"
+      ],
+      "detail": "## 服务名是注册中心的身份证\n\n- 不能带下划线：服务名会拼进 URI（lb://order_service），下划线不是合法 host 字符，网关转发会 400；\n- 本地起多实例用 `--server.port=8083` 覆盖端口，服务名不变，注册表里就是同名的多个 ip:port。"
+    },
+    {
+      "title": "主类开注册开关",
+      "stage": "第 1 幕 · 拆解与注册",
+      "say": "主类加 `@EnableDiscoveryClient`：启动时才向 Nacos 注册，并订阅服务列表。",
+      "code": "+import org.springframework.cloud.client.discovery.EnableDiscoveryClient;\n+\n+@EnableDiscoveryClient\n @SpringBootApplication\n public class OrderServiceApplication {",
+      "diff": true,
+      "file": "order-service/src/main/java/com/ordercenter/order/OrderServiceApplication.java",
+      "check": "注解没有红色下划线，import 正确",
+      "find": [
+        "OrderServiceApplication.java",
+        "IntelliJ IDEA"
+      ],
+      "detail": "## 为什么不加也能跑\n\nSpring Cloud 2020+ 有条件自动装配，classpath 有 DiscoveryClient 实现就会自动启用。显式写出来是为了读代码时一眼看到「这个服务会注册」。\n\n## 背后是什么\n\n`@EnableDiscoveryClient` 打开 DiscoveryClient 接口的自动配置：启动时调 Nacos 的 POST /nacos/v1/ns/instance 注册自己，然后启动 5s 一次的心跳任务。"
+    },
+    {
+      "title": "读代码：注册三件套",
+      "stage": "第 1 幕 · 拆解与注册",
+      "say": "先别跑。看这三处——服务名、注册中心地址、开关注解，注册就是它们仨合作的结果。",
+      "code": "spring.application.name: order-service\nspring.cloud.nacos.discovery.server-addr: 127.0.0.1:8848\n@EnableDiscoveryClient",
+      "check": "能说出「服务名为什么不能带下划线」",
+      "find": [
+        "application.yml",
+        "IntelliJ IDEA"
+      ],
+      "detail": "## 逐行做什么\n\n- `spring.application.name`：注册名 = 服务标识，发现方按这个名字查实例列表；\n- `server-addr`：注册中心在哪，逗号分隔多个地址就是集群；\n- `@EnableDiscoveryClient`：启动时注册自己 + 启动心跳线程 + 拉取服务列表缓存。\n\n## 这个 API 怎么用\n\n`DiscoveryClient` 接口两个核心方法：`getInstances(serviceId)` 拿实例列表、`getServices()` 拿全部服务名。Nacos 实现就是 NacosDiscoveryClient。\n\n## 还能怎么用\n\n- `namespace` 隔离环境（后面有专门一步）；\n- `group` 在服务名之外再分一层（同城机房分组）；\n- `metadata` 打自定义标签（version=v2），灰度路由靠它。\n\n## 什么时候用 + 坑\n\n- 服务名只支持字母数字和横线：URI 里 host 部分不允许下划线；\n- kill -9 杀进程不会发下线通知，实例会在注册表里「假活」到心跳超时——先优雅停机再杀。"
+    },
+    {
+      "title": "启动并查注册表",
+      "stage": "第 1 幕 · 拆解与注册",
+      "say": "启动 order-service，日志出现 nacos registry 字样后，用 curl 查实例列表。",
+      "copy": "curl 'http://127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=order-service'",
+      "output": "{\n  \"name\": \"DEFAULT_GROUP@@order-service\",\n  \"groupName\": \"DEFAULT_GROUP\",\n  \"hosts\": [\n    {\n      \"ip\": \"127.0.0.1\",\n      \"port\": 8081,\n      \"weight\": 1.0,\n      \"healthy\": true,\n      \"enabled\": true,\n      \"ephemeral\": true,\n      \"clusterName\": \"DEFAULT\",\n      \"serviceName\": \"DEFAULT_GROUP@@order-service\",\n      \"metadata\": {}\n    }\n  ],\n  \"valid\": true\n}",
+      "check": "hosts 数组里有 127.0.0.1:8081，healthy 是 true",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 返回体里的关键字段\n\n- `healthy`：健康状态，心跳超时就翻 false；\n- `enabled`：是否接收流量（手动下线 = 改这个，和 healthy 是两套开关）；\n- `ephemeral`：临时实例（true，客户端心跳保活）还是持久实例（false，服务端主动探测）；\n- `weight`：权重，客户端负载均衡用。\n\n查列表就是服务发现的读路径：客户端先从 server 拉全量，再订阅变更增量。"
+    },
+    {
+      "title": "提交：注册跑通",
+      "stage": "第 1 幕 · 拆解与注册",
+      "say": "功能点 1+2 跑通了，先提交再继续：一个功能一个 commit，回滚才有粒度。",
+      "copy": "git add -A && git commit -m \"feat: order-service 接入 Nacos 注册\"",
+      "check": "git log 最新一条是这条 commit",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## commit message 规范\n\n`类型: 一句话`。类型常用：feat（新功能）/ fix（修 bug）/ test（测试）/ docs / refactor。一句话讲清**行为变化**，不要写「修改代码」。\n\n后面每个功能结束都提交一次，这节课一共 3 个 commit。"
+    },
+    {
+      "title": "轮到你了：注册 inventory",
+      "stage": "第 1 幕 · 拆解与注册",
+      "exercise": true,
+      "say": "照 order-service 三件套，把 `inventory-service`（8082）也注册进 Nacos，再查列表确认两个服务都在。",
+      "check": "instance list 里 inventory-service 的 healthy 为 true；控制台「服务列表」出现两行",
+      "find": [
+        "服务列表",
+        "Service List"
+      ],
+      "detail": "## 参考答案\n\n```yaml\nserver:\n  port: 8082\nspring:\n  application:\n    name: inventory-service\n  cloud:\n    nacos:\n      discovery:\n        server-addr: 127.0.0.1:8848\n```\n\n主类加 `@EnableDiscoveryClient`，pom 加同一个依赖。\n\n## 为什么\n\n接口结构、配置项、注解完全不变，只换服务名和端口——微服务「同构服务」的复制式接入。真实项目里几十个服务都是这一套。"
+    },
+    {
+      "title": "TDD：先写失败测试",
+      "stage": "第 2 幕 · 模拟器 TDD",
+      "say": "模拟器还没写，先写它的测试：注册、保活、剔除、权重四条规则。跑一遍，应该是红的。",
+      "code": "#!/usr/bin/env python3\n\"\"\"registry_sim 的单元测试：注册、心跳保活、不健康判定、剔除、权重负载。\"\"\"\nfrom collections import Counter\n\nfrom registry_sim import Registry, HEARTBEAT_INTERVAL, UNHEALTHY_AFTER, EVICT_AFTER\n\n\ndef test_register_and_all_healthy():\n    reg = Registry()\n    reg.register(\"order-service\", \"10.0.1.11\", 8081, weight=9.0)\n    reg.register(\"order-service\", \"10.0.1.11\", 8082, weight=1.0)\n    assert len(reg.instances) == 2\n    assert all(i[\"healthy\"] for i in reg.instances.values())\n\n\ndef test_heartbeat_keeps_instance_healthy():\n    reg = Registry()\n    reg.register(\"order-service\", \"10.0.1.11\", 8081)\n    for _ in range(10):                      # 10 个周期持续心跳\n        reg.tick(HEARTBEAT_INTERVAL)\n        reg.heartbeat(\"order-service\", \"10.0.1.11\", 8081)\n    inst = reg.instances[(\"order-service\", \"10.0.1.11\", 8081)]\n    assert inst[\"healthy\"] is True\n\n\ndef test_missing_heartbeat_flags_unhealthy_then_evicts():\n    reg = Registry()\n    reg.register(\"order-service\", \"10.0.1.11\", 8081)\n    reg.tick(UNHEALTHY_AFTER + 1)            # 16s 无心跳 -> 不健康\n    inst = reg.instances[(\"order-service\", \"10.0.1.11\", 8081)]\n    assert inst[\"healthy\"] is False\n\n    reg.tick(EVICT_AFTER - UNHEALTHY_AFTER)  # 再补到 31s -> 剔除\n    assert (\"order-service\", \"10.0.1.11\", 8081) not in reg.instances\n\n\ndef test_pick_skips_unhealthy_instances():\n    reg = Registry()\n    reg.register(\"order-service\", \"10.0.1.11\", 8081, weight=9.0)\n    reg.tick(UNHEALTHY_AFTER + 1)            # 唯一实例不健康\n    assert reg.pick(\"order-service\") is None\n\n\ndef test_pick_respects_weight_distribution():\n    import random\n    random.seed(7)\n    reg = Registry()\n    reg.register(\"order-service\", \"10.0.1.11\", 8081, weight=9.0)\n    reg.register(\"order-service\", \"10.0.1.11\", 8082, weight=1.0)\n    picks = Counter(reg.pick(\"order-service\")[2] for _ in range(500))\n    assert picks[8081] > picks[8082] * 5     # 权重 9:1，主力应明显更多\n",
+      "file": "test_registry.py",
+      "copy": "python3 -m pytest test_registry.py -v",
+      "output": "============================= test session starts ==============================\ncachedir: .pytest_cache\nrootdir: /private/tmp/sc-tests\ncollecting ... collected 0 items / 1 error\n\n==================================== ERRORS ====================================\n______________________ ERROR collecting test_registry.py _______________________\nImportError while importing test module '/private/tmp/sc-tests/test_registry.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntest_registry.py:5: in <module>\n    from registry_sim import Registry, HEARTBEAT_INTERVAL, UNHEALTHY_AFTER, EVICT_AFTER\nE   ModuleNotFoundError: No module named 'registry_sim'\n=========================== short test summary info ============================\nERROR test_registry.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n=============================== 1 error in 0.47s ===============================",
+      "check": "测试报 ModuleNotFoundError：registry_sim 还不存在——红了才是对的",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "warn": "这一步就是要看到失败。别跳过：先写测试逼你先想清楚接口长什么样。",
+      "detail": "## TDD 三步循环\n\n1. **红**：先写测试，跑失败（证明测试真的在测东西）；\n2. **绿**：写最小实现让测试通过；\n3. **重构**：绿了之后优化结构，再跑一遍确认。\n\n先写测试的好处：注册表该有哪些方法、剔除规则是什么，你在写测试时就得想清楚——测试就是可执行的规格说明。"
+    },
+    {
+      "title": "实现模拟器，跑绿",
+      "stage": "第 2 幕 · 模拟器 TDD",
+      "say": "把实现贴进 `registry_sim.py`，再跑一遍测试——全绿了才继续下一步。",
+      "code": "#!/usr/bin/env python3\n\"\"\"注册中心模拟器：服务注册、心跳续约、超时判不健康、剔除、权重负载。\n对照 Nacos 临时实例的真实参数：客户端心跳周期 5s，15s 收不到心跳判不健康，\n30s 仍无心跳从注册表剔除；权重在客户端做软负载（权重随机）。\"\"\"\n\nimport random\nfrom collections import Counter\n\nHEARTBEAT_INTERVAL = 5    # 客户端每 5s 发一次心跳\nUNHEALTHY_AFTER = 15      # 15s 没收到心跳 -> 标记不健康（healthy=False）\nEVICT_AFTER = 30          # 30s 仍没心跳 -> 从注册表剔除\n\n\nclass Registry:\n    \"\"\"服务端注册表。真实 Nacos 里这是一张内存表 + 一致性协议同步。\"\"\"\n\n    def __init__(self):\n        self.instances = {}   # (service, ip, port) -> 实例信息\n        self.now = 0.0        # 演示用假时钟，避免真等 30 秒\n\n    def register(self, service, ip, port, weight=1.0, meta=None):\n        key = (service, ip, port)\n        self.instances[key] = {\n            \"weight\": weight, \"last_beat\": self.now,\n            \"healthy\": True, \"meta\": meta or {},\n        }\n        print(f\"[t={self.now:>2}s 注册] {service} {ip}:{port} weight={weight} meta={meta}\")\n\n    def heartbeat(self, service, ip, port):\n        \"\"\"客户端心跳续约：刷新 last_beat。\"\"\"\n        key = (service, ip, port)\n        if key in self.instances:\n            self.instances[key][\"last_beat\"] = self.now\n\n    def tick(self, advance):\n        \"\"\"服务端巡检：推进假时钟，先判不健康，超时再剔除。\"\"\"\n        self.now += advance\n        for key, inst in list(self.instances.items()):\n            gap = self.now - inst[\"last_beat\"]\n            if inst[\"healthy\"] and gap > UNHEALTHY_AFTER:\n                inst[\"healthy\"] = False\n                print(f\"[t={self.now:>2}s 巡检] {key[0]} {key[1]}:{key[2]} \"\n                      f\"心跳断开 {gap:.0f}s -> healthy=False\")\n            elif gap > EVICT_AFTER:\n                del self.instances[key]\n                print(f\"[t={self.now:>2}s 剔除] {key[0]} {key[1]}:{key[2]} \"\n                      f\"心跳断开 {gap:.0f}s -> 移出注册表\")\n\n    def list(self, service):\n        rows = [(k[2], i) for k, i in self.instances.items() if k[0] == service]\n        body = \", \".join(f\"{p}(w={i['weight']}, healthy={i['healthy']})\"\n                         for p, i in rows) or \"(空)\"\n        print(f\"[t={self.now:>2}s 列表] {service}: {body}\")\n\n    def pick(self, service):\n        \"\"\"权重随机负载：weight 越大被选中的概率越高（客户端软负载）。\"\"\"\n        rows = [(k, i) for k, i in self.instances.items()\n                if k[0] == service and i[\"healthy\"]]\n        total = sum(i[\"weight\"] for _, i in rows)\n        r = random.uniform(0, total)\n        for k, i in rows:\n            r -= i[\"weight\"]\n            if r <= 0:\n                return k\n        return None\n\n\ndef main():\n    random.seed(42)   # 固定随机种子，输出可复现\n    reg = Registry()\n\n    # 注册两个 order-service 实例：8081 是主力（权重 9），8082 是新版本灰度（权重 1）\n    reg.register(\"order-service\", \"10.0.1.11\", 8081, weight=9.0)\n    reg.register(\"order-service\", \"10.0.1.11\", 8082, weight=1.0, meta={\"version\": \"v2\"})\n    reg.register(\"inventory-service\", \"10.0.1.12\", 8082)\n\n    # 场景 1：三个实例都正常发心跳，看权重负载效果\n    for _ in range(6):                      # 6 x 5s = 30s 正常心跳\n        reg.tick(HEARTBEAT_INTERVAL)\n        reg.heartbeat(\"order-service\", \"10.0.1.11\", 8081)\n        reg.heartbeat(\"order-service\", \"10.0.1.11\", 8082)\n        reg.heartbeat(\"inventory-service\", \"10.0.1.12\", 8082)\n    reg.list(\"order-service\")\n    picks = Counter(reg.pick(\"order-service\")[2] for _ in range(100))\n    print(f\"[t={reg.now:>2}s 负载] 100 次权重随机选中端口分布: {dict(picks)}（接近 9:1）\")\n\n    # 场景 2：8082 实例进程卡死（GC 停顿 / 假死），不再发心跳\n    print(\"[场景] 8082 实例假死，停止发心跳\")\n    for _ in range(7):                      # 7 x 5s = 35s 只有另外两个实例心跳\n        reg.tick(HEARTBEAT_INTERVAL)\n        reg.heartbeat(\"order-service\", \"10.0.1.11\", 8081)\n        reg.heartbeat(\"inventory-service\", \"10.0.1.12\", 8082)\n    reg.list(\"order-service\")\n\n    # 场景 3：8082 恢复，重新注册上线\n    print(\"[场景] 8082 恢复，重新注册\")\n    reg.register(\"order-service\", \"10.0.1.11\", 8082, weight=1.0, meta={\"version\": \"v2\"})\n    reg.tick(HEARTBEAT_INTERVAL)\n    reg.list(\"order-service\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+      "file": "registry_sim.py",
+      "copy": "python3 -m pytest test_registry.py -v",
+      "output": "============================= test session starts ==============================\nplatform darwin -- Python 3.12.4, pytest-9.2.0, pluggy-1.7.0 -- /Users/liangxuanran/miniconda3/bin/python3\ncachedir: .pytest_cache\nrootdir: /private/tmp/sc-tests\ncollecting ... collected 5 items\n\ntest_registry.py::test_register_and_all_healthy PASSED                   [ 20%]\ntest_registry.py::test_heartbeat_keeps_instance_healthy PASSED           [ 40%]\ntest_registry.py::test_missing_heartbeat_flags_unhealthy_then_evicts PASSED [ 60%]\ntest_registry.py::test_pick_skips_unhealthy_instances PASSED             [ 80%]\ntest_registry.py::test_pick_respects_weight_distribution PASSED          [100%]\n\n============================== 5 passed in 0.06s ===============================\n",
+      "check": "5 passed in 若干秒，没有 F 也没有 E",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 对照测试看实现\n\n- `test_missing_heartbeat_flags_unhealthy_then_evicts` 对应 tick() 的两段判定：15s 标不健康、30s 剔除；\n- `test_pick_respects_weight_distribution` 对应 pick() 的权重随机。\n\n## 先跑测试再继续\n\n绿了不代表完事，但没绿一定不能往下走——后面所有演示行为都以「测试锁住的行为」为准。"
+    },
+    {
+      "title": "跑模拟器看全流程",
+      "stage": "第 2 幕 · 模拟器 TDD",
+      "say": "测试只验证了规则，跑一遍主流程看完整时间线：注册、心跳、假死、剔除、恢复。",
+      "copy": "python3 registry_sim.py",
+      "output": "[t=0.0s 注册] order-service 10.0.1.11:8081 weight=9.0 meta=None\n[t=0.0s 注册] order-service 10.0.1.11:8082 weight=1.0 meta={'version': 'v2'}\n[t=0.0s 注册] inventory-service 10.0.1.12:8082 weight=1.0 meta=None\n[t=30.0s 列表] order-service: 8081(w=9.0, healthy=True), 8082(w=1.0, healthy=True)\n[t=30.0s 负载] 100 次权重随机选中端口分布: {8081: 91, 8082: 9}（接近 9:1）\n[场景] 8082 实例假死，停止发心跳\n[t=50.0s 巡检] order-service 10.0.1.11:8082 心跳断开 20s -> healthy=False\n[t=65.0s 剔除] order-service 10.0.1.11:8082 心跳断开 35s -> 移出注册表\n[t=65.0s 列表] order-service: 8081(w=9.0, healthy=True)\n[场景] 8082 恢复，重新注册\n[t=65.0s 注册] order-service 10.0.1.11:8082 weight=1.0 meta={'version': 'v2'}\n[t=70.0s 列表] order-service: 8081(w=9.0, healthy=True), 8082(w=1.0, healthy=True)\n",
+      "check": "输出里出现「healthy=False」和「移出注册表」两行，权重分布接近 9:1",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 参数映射到真实 Nacos\n\n| 模拟器 | Nacos 临时实例默认 |\n| --- | --- |\n| HEARTBEAT_INTERVAL=5 | 心跳周期 5s |\n| UNHEALTHY_AFTER=15 | 15s 无心跳判不健康 |\n| EVICT_AFTER=30 | 30s 剔除出注册表 |\n\n跑完这步，你在真机上看到的一切行为都能在模拟器里复现。"
+    },
+    {
+      "title": "读代码：剔除发生在 tick()",
+      "stage": "第 2 幕 · 模拟器 TDD",
+      "say": "看 tick() 和 heartbeat()——判定与剔除都在服务端巡检里，客户端只负责按时发心跳。",
+      "code": "    def tick(self, advance):\n        self.now += advance\n        for key, inst in list(self.instances.items()):\n            gap = self.now - inst[\"last_beat\"]\n            if inst[\"healthy\"] and gap > UNHEALTHY_AFTER:\n                inst[\"healthy\"] = False\n            elif gap > EVICT_AFTER:\n                del self.instances[key]",
+      "check": "能解释「healthy=False 和移出注册表」两次判断为什么分开",
+      "find": [
+        "registry_sim.py",
+        "IntelliJ IDEA"
+      ],
+      "detail": "## 逐行做什么\n\n- `heartbeat()` 只做一件事：把 last_beat 刷成当前时间——续约的本质是时间戳前移；\n- `tick()` 是服务端定时巡检：gap 超 15s 先标 `healthy=False`（实例还在表里，只是不再路由流量）；gap 超 30s 才真正删除。\n\n## 这个 API 怎么用\n\nNacos 客户端心跳：POST /nacos/v1/ns/instance/beat；服务端 ClientBeatCheckTask 定时扫描所有实例的 lastBeat。\n\n## 还能怎么用\n\n- 把 `UNHEALTHY_AFTER` 调大重跑：不健康窗口变宽，GC 抖动少的服务更不容易被误剔；\n- `pick()` 里只挑 healthy 的实例——这就是「不路由不健康实例」。\n\n## 什么时候用 + 坑\n\n- 实例 CPU 打满 / 长时间 GC 停顿 → 心跳线程被饿死 → 被误剔除，流量压到剩余实例上，连锁雪崩；\n- 所以优雅下线要先 deregister 再杀进程，kill -9 留下的「假活」窗口正是生产事故常见根因。"
+    },
+    {
+      "title": "提交模拟器与测试",
+      "stage": "第 2 幕 · 模拟器 TDD",
+      "say": "模拟器 + 测试一起提交：type 用 test，message 说清测的是什么。",
+      "copy": "git add -A && git commit -m \"test: 注册表心跳剔除模拟器（pytest 5 例）\"",
+      "check": "git log 看到这条 test 提交",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 为什么 type 用 test\n\n这次提交的行为主体是「可执行验证」，不是业务功能。真实项目里 test 类型提交可以单独 cherry-pick、单独回滚。"
+    },
+    {
+      "title": "真机：停服看剔除",
+      "stage": "第 3 幕 · 真机验证与治理",
+      "bulk": true,
+      "bulk_tip": "接下来三步都在真机 Nacos 上用 curl 验证：停服剔除、改权重、建命名空间。命令已给全，想赶进度可整段跳过。",
+      "say": "回到真机 Nacos：Ctrl+C 停掉 order-service，15 秒内再查列表，healthy 翻成 false。",
+      "copy": "curl 'http://127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=order-service'",
+      "check": "停服后 healthy 变 false；重启约 15 秒后恢复 true",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 临时实例 vs 持久实例\n\n- `ephemeral=true`（默认）：客户端主动发心跳，服务端被动判定——服务挂了要等超时才发现；\n- `ephemeral=false`：服务端主动探测（TCP/HTTP/MySQL 探针），适合数据库、缓存这类非 Java 服务。\n\n## 为什么 kill -9 会被继续路由 15~30 秒\n\n进程被杀 → 心跳停止 → 服务端要等 15s 才标不健康。客户端如果还持着旧缓存，会继续把流量打过去。所以网关侧永远要配超时 + 重试 + 熔断（第 2、3 课的活）。"
+    },
+    {
+      "title": "真机：调权重",
+      "stage": "第 3 幕 · 真机验证与治理",
+      "bulk": true,
+      "bulk_tip": "续上一段：这次给实例改权重，为灰度分流做准备。",
+      "say": "把 8081 实例的权重调到 5：调 PUT 更新实例接口。查列表应显示 weight=5.0。",
+      "copy": "curl -X PUT 'http://127.0.0.1:8848/nacos/v1/ns/instance' -d 'serviceName=order-service&ip=127.0.0.1&port=8081&weight=5'",
+      "check": "列表里该实例 weight 显示 5.0",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 权重是怎么生效的\n\nNacos 只存元数据，不代理流量。真正分流的是客户端负载均衡：权重随机 / NacosRule 按 weight 计算概率。\n\n## 灰度三件套\n\n1. **打标**：metadata 加 version=v2；\n2. **隔离**：命名空间把灰度环境隔开；\n3. **染色**：网关按 Header/X-Canary 路由（第 2 课做）。\n\n权重适合「比例灰度」（10% 流量给新版本），标签适合「定向灰度」（只给测试账号）。"
+    },
+    {
+      "title": "真机：建命名空间",
+      "stage": "第 3 幕 · 真机验证与治理",
+      "bulk": true,
+      "bulk_tip": "续上一段：最后建一个命名空间，把 dev 和 prod 隔开。",
+      "say": "建一个 prod 命名空间：命名空间 = 环境隔离的租户，dev 和 prod 的服务互不可见。",
+      "copy": "curl -X POST 'http://127.0.0.1:8848/nacos/v1/console/namespaces' -d 'customNamespaceId=prod&namespaceName=生产环境&namespaceDesc=prod'",
+      "check": "控制台「命名空间」页出现「生产环境」",
+      "find": [
+        "命名空间",
+        "Namespace"
+      ],
+      "detail": "## 为什么服务发现也要隔离环境\n\n经典事故链：测试环境起了一个 order-service，因为没隔离，生产网关把它当成生产节点路由，订单打到测试库。命名空间就是防止这种串环境的租户边界。\n\n## 怎么用\n\ndiscovery 配置里加 `namespace: prod`，这个服务就只和 prod 里的服务互相发现。注意：发现用的 namespace 和配置中心用的 namespace 是两套配置（第 4 课展开）。"
+    },
+    {
+      "title": "轮到你了：双实例分流",
+      "stage": "第 3 幕 · 真机验证与治理",
+      "exercise": true,
+      "say": "用 `--server.port=8083` 再起一个 order-service 实例，把它权重调成 9、原实例调成 1，查列表确认两个节点。",
+      "check": "列表里有两个 808x 节点，weight 分别是 9.0 和 1.0",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 参考答案\n\n```bash\njava -jar order-service.jar --server.port=8083\ncurl -X PUT 'http://127.0.0.1:8848/nacos/v1/ns/instance' \\\n  -d 'serviceName=order-service&ip=127.0.0.1&port=8083&weight=9'\ncurl -X PUT 'http://127.0.0.1:8848/nacos/v1/ns/instance' \\\n  -d 'serviceName=order-service&ip=127.0.0.1&port=8081&weight=1'\ncurl 'http://127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=order-service'\n```\n\n## 为什么\n\n同一服务的多实例 = 同一个服务名下的多个 ip:port。权重只在客户端负载时生效——和第 12 步模拟器的 pick() 完全对应。"
+    },
+    {
+      "title": "提交灰度与命名空间",
+      "stage": "第 3 幕 · 真机验证与治理",
+      "say": "治理能力做完，提交第三次：类型 feat，message 写清这次多了什么行为。",
+      "copy": "git add -A && git commit -m \"feat: 权重灰度与命名空间隔离\"",
+      "check": "git log --oneline -3 看到 3 条提交，每条对应一个功能",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "detail": "## 提交边界\n\n权重和命名空间一起提交，因为它们属于同一个功能切片「流量治理」。如果改动混了修复和功能，拆成两条提交——commit 是可回滚的存档点，粒度就是你的职业习惯。"
+    },
+    {
+      "title": "查文档：保护阈值是什么",
+      "stage": "第 3 幕 · 真机验证与治理",
+      "exercise": true,
+      "say": "官方文档练习：查 Nacos 文档里「保护阈值 protectThreshold」，它什么时候会把 healthy=false 的实例放行？然后做个最小实验验证。",
+      "check": "能说出 protectThreshold 的作用；在控制台找到它，改成 0.5 复现一次「不健康实例仍被返回」",
+      "find": [
+        "服务列表",
+        "Service List"
+      ],
+      "detail": "## 查找路径（先自己查，卡住再看）\n\n1. Nacos 官方文档 → 服务发现 → 注册中心保护机制；\n2. 关键词：protectThreshold / 保护阈值；\n3. 最小实验：把某服务的阈值改成 0.5，让一个实例不健康，查列表观察。\n\n## 关键线索\n\n健康实例比例低于该阈值时，注册中心宁可**返回不健康实例也不拒绝服务**。\n\n## 参考答案（结论句）\n\n保护阈值是防雪崩的兜底：大量实例同时假死时，如果全部剔除，剩余实例会被流量打死——所以低于阈值时保留「可疑实例」继续路由，赌它只是心跳抖动。\n\n## 自查问题\n\n把这个机制和 Eureka 的「自我保护」对比，区别在哪？（提示：Eureka 自我保护针对的是「心跳丢失率过高时不再剔除」，Nacos 保护阈值针对的是「健康比例低于阈值时放行不健康实例」——它们保护的对象不同。）"
+    },
+    {
+      "title": "收尾：复盘踩坑",
+      "stage": "第 4 幕 · 复盘",
+      "say": "看三个 commit 回顾这节课：做了什么、踩了什么坑、下次怎么更快。",
+      "copy": "git log --oneline -3",
+      "check": "git log 看到 feat/test/feat 三条提交，能对每条说出对应的功能",
+      "find": [
+        "终端",
+        "Terminal"
+      ],
+      "celebrate": "注册中心这一课你走完了完整工作流：拆解→MVP→真机验证→TDD 红绿循环→一个功能一个 commit→收尾复盘。「注册中心选型」和「心跳与健康检查」这两道面试题，现在能答到协议和参数粒度。",
+      "detail": "## 复盘模板\n\n- **做了什么**：两个服务注册发现 + 模拟器 TDD + 权重灰度 + 命名空间；\n- **踩了什么坑**：9848 端口没映射注册不上、kill -9 留下 15~30s 假活、SCA 版本错配 AbstractMethodError；\n- **下次怎么更快**：版本矩阵先查一遍、模拟器先写测试再写实现。\n\n把这些记进 `notes.md`，下节课网关要用到的 `lb://order-service` 就靠今天的服务名。"
+    }
+  ]
+}
